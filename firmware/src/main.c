@@ -5,6 +5,8 @@
 #include "aht10.h"
 #include "ap3216c.h"
 #include "icm20608.h"
+#include "alert.h"
+#include "log.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -66,9 +68,9 @@ static void LedInit(void)
     g.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(GPIOF, &g);
 
-    /* alternate: one on, one off */
-    HAL_GPIO_WritePin(GPIOF, LED_A_PIN, GPIO_PIN_SET);
-    HAL_GPIO_WritePin(GPIOF, LED_B_PIN, GPIO_PIN_RESET);
+    /* both off at start: LED_B (PF11) is the heartbeat, LED_A (PF12, red)
+     * is the alert LED driven by ui.c */
+    HAL_GPIO_WritePin(GPIOF, LED_A_PIN | LED_B_PIN, GPIO_PIN_RESET);
 }
 
 static void UartInit(void)
@@ -97,7 +99,7 @@ static void UartInit(void)
 }
 
 /* printf-style logging to the serial port. One line per call, max 128 bytes. */
-static void log_printf(const char *fmt, ...)
+void log_printf(const char *fmt, ...)
 {
     char buf[128];
     va_list ap;
@@ -125,7 +127,7 @@ static void BlinkTask(void *arg)
 {
     (void)arg;
     for (;;) {
-        HAL_GPIO_TogglePin(GPIOF, LED_A_PIN | LED_B_PIN);
+        HAL_GPIO_TogglePin(GPIOF, LED_B_PIN);   /* heartbeat */
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
@@ -241,6 +243,7 @@ int main(void)
     xTaskCreate(BlinkTask, "blink", 256, NULL, 1, NULL);
     xTaskCreate(LogTask,   "log",   512, NULL, 1, NULL);
     xTaskCreate(SensorTask, "sensor", 512, NULL, 2, NULL);
+    ui_start();
     vTaskStartScheduler();
 
     for (;;) { }
