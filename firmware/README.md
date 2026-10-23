@@ -20,7 +20,8 @@ Use the **USB-DBG** port (onboard ST-Link).
 - Clean build and flash
 - FreeRTOS scheduler running, one task toggling the two user LEDs every 500 ms
 - Clock: 8 MHz HSE, PLL to 168 MHz (works on our board)
-- Serial log task prints a tick line once per second (tick count, free heap, stack margin). Written but **not yet tested on the board**: it assumes USART1 on PA9/PA10 is the ST-Link virtual COM port. If `pio device monitor` shows nothing, check the schematic and change the pins in `src/main.c`.
+- Serial log works: USART1 on PA9/PA10, 115200 8N1, through the ST-Link virtual COM port (USB-DBG). A log task prints one line per second: tick count, free heap, stack margin.
+- First measurements (2 tasks running): free heap 45248 of 49152 bytes, log task stack minimum 348 of 512 words free.
 
 ## Pins confirmed on our board
 

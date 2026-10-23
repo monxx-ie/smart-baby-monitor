@@ -10,9 +10,8 @@
 #define LED_B_PIN  GPIO_PIN_11
 
 /* Serial log: USART1 on PA9 (TX) / PA10 (RX), 115200 8N1.
- * ASSUMPTION, not yet confirmed on our board: the ST-Link virtual COM port
- * on USB-DBG is wired to USART1. If `pio device monitor` shows nothing,
- * check the schematic and change the pins/instance here. */
+ * Confirmed on our board: goes through the ST-Link virtual COM port
+ * on the USB-DBG connector. */
 static UART_HandleTypeDef huart1;
 
 extern void xPortSysTickHandler(void);
@@ -122,13 +121,14 @@ static void LogTask(void *arg)
 {
     (void)arg;
     uint32_t n = 0;
+    TickType_t last = xTaskGetTickCount();
     for (;;) {
         log_printf("[%lu ms] tick %lu, free heap %u, log stack min %u words\r\n",
                    (unsigned long)xTaskGetTickCount(),
                    (unsigned long)n++,
                    (unsigned)xPortGetFreeHeapSize(),
                    (unsigned)uxTaskGetStackHighWaterMark(NULL));
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(1000));
     }
 }
 
