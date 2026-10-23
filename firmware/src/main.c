@@ -1,6 +1,8 @@
 #include "stm32f4xx_hal.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "semphr.h"
+#include "aht10.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,6 +15,7 @@
  * Confirmed on our board: goes through the ST-Link virtual COM port
  * on the USB-DBG connector. */
 static UART_HandleTypeDef huart1;
+static SemaphoreHandle_t log_mutex;   /* several tasks share the serial port */
 
 extern void xPortSysTickHandler(void);
 
@@ -105,7 +108,15 @@ static void log_printf(const char *fmt, ...)
     if (n > (int)sizeof(buf)) {
         n = (int)sizeof(buf);
     }
+    int use_lock = (log_mutex != NULL) &&
+                   (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED);
+    if (use_lock) {
+        xSemaphoreTake(log_mutex, portMAX_DELAY);
+    }
     HAL_UART_Transmit(&huart1, (uint8_t *)buf, (uint16_t)n, 100);
+    if (use_lock) {
+        xSemaphoreGive(log_mutex);
+    }
 }
 
 static void BlinkTask(void *arg)
@@ -132,6 +143,28 @@ static void LogTask(void *arg)
     }
 }
 
+static void SensorTask(void *arg)
+{
+    (void)arg;
+    int rc = aht10_init();
+    if (rc != 0) {
+        log_printf("AHT10 init error %d\r\n", rc);
+    }
+    TickType_t last = xTaskGetTickCount();
+    for (;;) {
+        int32_t t = 0, h = 0;
+        rc = aht10_read(&t, &h);
+        if (rc == 0) {
+            log_printf("AHT10: %ld.%02ld C, %ld.%02ld %%RH\r\n",
+                       (long)(t / 100), (long)(t % 100 < 0 ? -(t % 100) : t % 100),
+                       (long)(h / 100), (long)(h % 100));
+        } else {
+            log_printf("AHT10 read error %d\r\n", rc);
+        }
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(2000));
+    }
+}
+
 /* FreeRTOS hooks (enabled in FreeRTOSConfig.h) */
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 {
@@ -154,10 +187,12 @@ int main(void)
     LedInit();
     UartInit();
 
+    log_mutex = xSemaphoreCreateMutex();
     log_printf("\r\nsmart-baby-monitor boot\r\n");
 
     xTaskCreate(BlinkTask, "blink", 256, NULL, 1, NULL);
     xTaskCreate(LogTask,   "log",   512, NULL, 1, NULL);
+    xTaskCreate(SensorTask, "sensor", 512, NULL, 2, NULL);
     vTaskStartScheduler();
 
     for (;;) { }
