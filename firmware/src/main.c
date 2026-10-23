@@ -4,6 +4,7 @@
 #include "semphr.h"
 #include "aht10.h"
 #include "ap3216c.h"
+#include "icm20608.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -155,6 +156,12 @@ static void SensorTask(void *arg)
     if (rc != 0) {
         log_printf("AP3216C init error %d\r\n", rc);
     }
+    rc = icm20608_init();
+    if (rc != 0) {
+        log_printf("ICM20608 init error %d (WHO_AM_I 0x%02X)\r\n", rc, icm20608_last_id());
+    } else {
+        log_printf("ICM20608 ok (WHO_AM_I 0x%02X)\r\n", icm20608_last_id());
+    }
     TickType_t last = xTaskGetTickCount();
     for (;;) {
         int32_t t = 0, h = 0;
@@ -176,6 +183,31 @@ static void SensorTask(void *arg)
                        (unsigned)ps, (unsigned)ir);
         } else {
             log_printf("AP3216C read error %d\r\n", rc);
+        }
+
+        int16_t acc[3] = {0}, gyro[3] = {0};
+        rc = icm20608_read(acc, gyro);
+        if (rc == 0) {
+            /* motion = total acceleration differs from 1 g by > 0.2 g,
+             * or rotating faster than 30 deg/s on any axis */
+            int32_t mag2 = (int32_t)acc[0] * acc[0] + (int32_t)acc[1] * acc[1] +
+                           (int32_t)acc[2] * acc[2];
+            int32_t mag = 0;
+            while ((mag + 1) * (mag + 1) <= mag2) {
+                mag++;
+            }
+            int32_t dev = mag > 1000 ? mag - 1000 : 1000 - mag;
+            int moving = (dev > 200);
+            for (int i = 0; i < 3; i++) {
+                int32_t g = gyro[i] < 0 ? -gyro[i] : gyro[i];
+                if (g > 300) {
+                    moving = 1;
+                }
+            }
+            log_printf("ICM20608: acc mg %d %d %d, gyro dps*10 %d %d %d, motion %d\r\n",
+                       acc[0], acc[1], acc[2], gyro[0], gyro[1], gyro[2], moving);
+        } else {
+            log_printf("ICM20608 read error %d\r\n", rc);
         }
         vTaskDelayUntil(&last, pdMS_TO_TICKS(2000));
     }
