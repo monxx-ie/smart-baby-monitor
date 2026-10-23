@@ -1,12 +1,19 @@
 #include "stm32f4xx_hal.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
 
-/* Onboard LEDs: red = PF12, blue = PF11 */
-#define LED_R_PORT GPIOF
-#define LED_R_PIN  GPIO_PIN_12
-#define LED_B_PORT GPIOF
+/* Onboard user LEDs (confirmed on our board): PF12 red, PF11 second LED */
+#define LED_A_PIN  GPIO_PIN_12
 #define LED_B_PIN  GPIO_PIN_11
+
+/* Serial log: USART1 on PA9 (TX) / PA10 (RX), 115200 8N1.
+ * ASSUMPTION, not yet confirmed on our board: the ST-Link virtual COM port
+ * on USB-DBG is wired to USART1. If `pio device monitor` shows nothing,
+ * check the schematic and change the pins/instance here. */
+static UART_HandleTypeDef huart1;
 
 extern void xPortSysTickHandler(void);
 
@@ -30,7 +37,7 @@ static void SystemClock_Config(void)
     osc.HSEState       = RCC_HSE_ON;
     osc.PLL.PLLState   = RCC_PLL_ON;
     osc.PLL.PLLSource  = RCC_PLLSOURCE_HSE;
-    osc.PLL.PLLM       = 8;     /* assumes 8 MHz crystal: verify */
+    osc.PLL.PLLM       = 8;
     osc.PLL.PLLN       = 336;
     osc.PLL.PLLP       = RCC_PLLP_DIV2;
     osc.PLL.PLLQ       = 7;
@@ -49,26 +56,83 @@ static void LedInit(void)
 {
     GPIO_InitTypeDef g = {0};
     __HAL_RCC_GPIOF_CLK_ENABLE();
-    g.Pin   = LED_R_PIN | LED_B_PIN;
+    g.Pin   = LED_A_PIN | LED_B_PIN;
     g.Mode  = GPIO_MODE_OUTPUT_PP;
     g.Pull  = GPIO_NOPULL;
     g.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(GPIOF, &g);
 
-    /* start with red on, blue off, so they alternate */
-    HAL_GPIO_WritePin(GPIOF, LED_R_PIN, GPIO_PIN_SET);
+    /* alternate: one on, one off */
+    HAL_GPIO_WritePin(GPIOF, LED_A_PIN, GPIO_PIN_SET);
     HAL_GPIO_WritePin(GPIOF, LED_B_PIN, GPIO_PIN_RESET);
+}
+
+static void UartInit(void)
+{
+    GPIO_InitTypeDef g = {0};
+
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_USART1_CLK_ENABLE();
+
+    g.Pin       = GPIO_PIN_9 | GPIO_PIN_10;
+    g.Mode      = GPIO_MODE_AF_PP;
+    g.Pull      = GPIO_PULLUP;
+    g.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+    g.Alternate = GPIO_AF7_USART1;
+    HAL_GPIO_Init(GPIOA, &g);
+
+    huart1.Instance          = USART1;
+    huart1.Init.BaudRate     = 115200;
+    huart1.Init.WordLength   = UART_WORDLENGTH_8B;
+    huart1.Init.StopBits     = UART_STOPBITS_1;
+    huart1.Init.Parity       = UART_PARITY_NONE;
+    huart1.Init.Mode         = UART_MODE_TX_RX;
+    huart1.Init.HwFlowCtl    = UART_HWCONTROL_NONE;
+    huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+    HAL_UART_Init(&huart1);
+}
+
+/* printf-style logging to the serial port. One line per call, max 128 bytes. */
+static void log_printf(const char *fmt, ...)
+{
+    char buf[128];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    if (n < 0) {
+        return;
+    }
+    if (n > (int)sizeof(buf)) {
+        n = (int)sizeof(buf);
+    }
+    HAL_UART_Transmit(&huart1, (uint8_t *)buf, (uint16_t)n, 100);
 }
 
 static void BlinkTask(void *arg)
 {
     (void)arg;
     for (;;) {
-        HAL_GPIO_TogglePin(GPIOF, LED_R_PIN | LED_B_PIN);
+        HAL_GPIO_TogglePin(GPIOF, LED_A_PIN | LED_B_PIN);
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
 
+static void LogTask(void *arg)
+{
+    (void)arg;
+    uint32_t n = 0;
+    for (;;) {
+        log_printf("[%lu ms] tick %lu, free heap %u, log stack min %u words\r\n",
+                   (unsigned long)xTaskGetTickCount(),
+                   (unsigned long)n++,
+                   (unsigned)xPortGetFreeHeapSize(),
+                   (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
+
+/* FreeRTOS hooks (enabled in FreeRTOSConfig.h) */
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 {
     (void)xTask;
@@ -88,8 +152,12 @@ int main(void)
     HAL_Init();
     SystemClock_Config();
     LedInit();
+    UartInit();
+
+    log_printf("\r\nsmart-baby-monitor boot\r\n");
 
     xTaskCreate(BlinkTask, "blink", 256, NULL, 1, NULL);
+    xTaskCreate(LogTask,   "log",   512, NULL, 1, NULL);
     vTaskStartScheduler();
 
     for (;;) { }
