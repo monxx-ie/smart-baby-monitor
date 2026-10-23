@@ -1,6 +1,6 @@
 # firmware
 
-Owner: A (Sandy)
+Owner: A (Mendoza)
 
 STM32F407ZGT6 on the RT-Spark board. PlatformIO, STM32Cube HAL, FreeRTOS.
 
