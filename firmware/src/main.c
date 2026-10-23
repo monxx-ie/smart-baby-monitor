@@ -7,6 +7,8 @@
 #include "icm20608.h"
 #include "alert.h"
 #include "log.h"
+#include "status.h"
+#include "lcd.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -164,11 +166,15 @@ static void SensorTask(void *arg)
     } else {
         log_printf("ICM20608 ok (WHO_AM_I 0x%02X)\r\n", icm20608_last_id());
     }
+    status_t st = {0};
     TickType_t last = xTaskGetTickCount();
     for (;;) {
         int32_t t = 0, h = 0;
         rc = aht10_read(&t, &h);
+        st.aht_ok = (rc == 0);
         if (rc == 0) {
+            st.t100 = t;
+            st.h100 = h;
             log_printf("AHT10: %ld.%02ld C, %ld.%02ld %%RH\r\n",
                        (long)(t / 100), (long)(t % 100 < 0 ? -(t % 100) : t % 100),
                        (long)(h / 100), (long)(h % 100));
@@ -179,7 +185,11 @@ static void SensorTask(void *arg)
         uint32_t lux100 = 0;
         uint16_t ps = 0, ir = 0;
         rc = ap3216c_read(&lux100, &ps, &ir);
+        st.als_ok = (rc == 0);
         if (rc == 0) {
+            st.lux100 = lux100;
+            st.ps = ps;
+            st.ir = ir;
             log_printf("AP3216C: %lu.%02lu lux, prox %u, ir %u\r\n",
                        (unsigned long)(lux100 / 100), (unsigned long)(lux100 % 100),
                        (unsigned)ps, (unsigned)ir);
@@ -189,6 +199,7 @@ static void SensorTask(void *arg)
 
         int16_t acc[3] = {0}, gyro[3] = {0};
         rc = icm20608_read(acc, gyro);
+        st.imu_ok = (rc == 0);
         if (rc == 0) {
             /* motion = total acceleration differs from 1 g by > 0.2 g,
              * or rotating faster than 30 deg/s on any axis */
@@ -206,11 +217,14 @@ static void SensorTask(void *arg)
                     moving = 1;
                 }
             }
+            st.motion = moving;
             log_printf("ICM20608: acc mg %d %d %d, gyro dps*10 %d %d %d, motion %d\r\n",
                        acc[0], acc[1], acc[2], gyro[0], gyro[1], gyro[2], moving);
         } else {
             log_printf("ICM20608 read error %d\r\n", rc);
         }
+        st.update_tick = xTaskGetTickCount();
+        status_set(&st);
         vTaskDelayUntil(&last, pdMS_TO_TICKS(2000));
     }
 }
@@ -244,6 +258,7 @@ int main(void)
     xTaskCreate(LogTask,   "log",   512, NULL, 1, NULL);
     xTaskCreate(SensorTask, "sensor", 512, NULL, 2, NULL);
     ui_start();
+    lcd_start();
     vTaskStartScheduler();
 
     for (;;) { }
