@@ -3,6 +3,7 @@
 #include "task.h"
 #include "semphr.h"
 #include "aht10.h"
+#include "ap3216c.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -150,6 +151,10 @@ static void SensorTask(void *arg)
     if (rc != 0) {
         log_printf("AHT10 init error %d\r\n", rc);
     }
+    rc = ap3216c_init();
+    if (rc != 0) {
+        log_printf("AP3216C init error %d\r\n", rc);
+    }
     TickType_t last = xTaskGetTickCount();
     for (;;) {
         int32_t t = 0, h = 0;
@@ -160,6 +165,17 @@ static void SensorTask(void *arg)
                        (long)(h / 100), (long)(h % 100));
         } else {
             log_printf("AHT10 read error %d\r\n", rc);
+        }
+
+        uint32_t lux100 = 0;
+        uint16_t ps = 0, ir = 0;
+        rc = ap3216c_read(&lux100, &ps, &ir);
+        if (rc == 0) {
+            log_printf("AP3216C: %lu.%02lu lux, prox %u, ir %u\r\n",
+                       (unsigned long)(lux100 / 100), (unsigned long)(lux100 % 100),
+                       (unsigned)ps, (unsigned)ir);
+        } else {
+            log_printf("AP3216C read error %d\r\n", rc);
         }
         vTaskDelayUntil(&last, pdMS_TO_TICKS(2000));
     }
