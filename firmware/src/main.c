@@ -2,9 +2,11 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-/* PLACEHOLDER: check the RT-Spark schematic for the real LED pin */
-#define LED_PORT GPIOE
-#define LED_PIN  GPIO_PIN_7
+/* Onboard LEDs: red = PF12, blue = PF11 */
+#define LED_R_PORT GPIOF
+#define LED_R_PIN  GPIO_PIN_12
+#define LED_B_PORT GPIOF
+#define LED_B_PIN  GPIO_PIN_11
 
 extern void xPortSysTickHandler(void);
 
@@ -28,7 +30,7 @@ static void SystemClock_Config(void)
     osc.HSEState       = RCC_HSE_ON;
     osc.PLL.PLLState   = RCC_PLL_ON;
     osc.PLL.PLLSource  = RCC_PLLSOURCE_HSE;
-    osc.PLL.PLLM       = 8;     /* 8 MHz HSE: confirm in schematic */
+    osc.PLL.PLLM       = 8;     /* assumes 8 MHz crystal: verify */
     osc.PLL.PLLN       = 336;
     osc.PLL.PLLP       = RCC_PLLP_DIV2;
     osc.PLL.PLLQ       = 7;
@@ -46,24 +48,27 @@ static void SystemClock_Config(void)
 static void LedInit(void)
 {
     GPIO_InitTypeDef g = {0};
-    __HAL_RCC_GPIOE_CLK_ENABLE();
-    g.Pin   = LED_PIN;
+    __HAL_RCC_GPIOF_CLK_ENABLE();
+    g.Pin   = LED_R_PIN | LED_B_PIN;
     g.Mode  = GPIO_MODE_OUTPUT_PP;
     g.Pull  = GPIO_NOPULL;
     g.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(LED_PORT, &g);
+    HAL_GPIO_Init(GPIOF, &g);
+
+    /* start with red on, blue off, so they alternate */
+    HAL_GPIO_WritePin(GPIOF, LED_R_PIN, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOF, LED_B_PIN, GPIO_PIN_RESET);
 }
 
 static void BlinkTask(void *arg)
 {
     (void)arg;
     for (;;) {
-        HAL_GPIO_TogglePin(LED_PORT, LED_PIN);
+        HAL_GPIO_TogglePin(GPIOF, LED_R_PIN | LED_B_PIN);
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
 
-/* FreeRTOS hooks (enabled in FreeRTOSConfig.h) */
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
 {
     (void)xTask;
