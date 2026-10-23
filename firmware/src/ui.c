@@ -1,5 +1,6 @@
 #include "alert.h"
 #include "log.h"
+#include "watchdog.h"
 #include "stm32f4xx_hal.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -93,6 +94,8 @@ static void UiTask(void *arg)
                             alert_raise("test button");
                         } else if (i == 1) {
                             alert_ack();
+                        } else if (i == 2) {
+                            wdg_test_request_hang();   /* watchdog demo */
                         }
                     }
                 }
@@ -110,6 +113,7 @@ static void UiTask(void *arg)
             phase = 0;
         }
 
+        wdg_checkin(WDG_UI);
         vTaskDelayUntil(&last, pdMS_TO_TICKS(20));
     }
 }

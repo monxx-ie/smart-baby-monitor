@@ -9,6 +9,7 @@
 #include "log.h"
 #include "status.h"
 #include "lcd.h"
+#include "watchdog.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -145,6 +146,7 @@ static void LogTask(void *arg)
                    (unsigned long)n++,
                    (unsigned)xPortGetFreeHeapSize(),
                    (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        wdg_checkin(WDG_LOG);
         vTaskDelayUntil(&last, pdMS_TO_TICKS(1000));
     }
 }
@@ -225,6 +227,10 @@ static void SensorTask(void *arg)
         }
         st.update_tick = xTaskGetTickCount();
         status_set(&st);
+        if (wdg_test_hang_requested()) {
+            for (;;) { }                   /* simulated stuck task */
+        }
+        wdg_checkin(WDG_SENSOR);
         vTaskDelayUntil(&last, pdMS_TO_TICKS(2000));
     }
 }
@@ -253,12 +259,14 @@ int main(void)
 
     log_mutex = xSemaphoreCreateMutex();
     log_printf("\r\nsmart-baby-monitor boot\r\n");
+    wdg_report_reset_cause();
 
     xTaskCreate(BlinkTask, "blink", 256, NULL, 1, NULL);
     xTaskCreate(LogTask,   "log",   512, NULL, 1, NULL);
     xTaskCreate(SensorTask, "sensor", 512, NULL, 2, NULL);
     ui_start();
     lcd_start();
+    wdg_start();
     vTaskStartScheduler();
 
     for (;;) { }

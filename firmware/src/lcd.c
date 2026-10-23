@@ -2,6 +2,7 @@
 #include "status.h"
 #include "alert.h"
 #include "log.h"
+#include "watchdog.h"
 #include "stm32f4xx_hal.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -266,6 +267,7 @@ static void DisplayTask(void *arg)
 
         lcd_line(214, COL_DIM, "UP TEST  DOWN ACK");
 
+        wdg_checkin(WDG_LCD);
         vTaskDelayUntil(&last, pdMS_TO_TICKS(500));
     }
 }
