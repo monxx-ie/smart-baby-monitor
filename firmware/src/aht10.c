@@ -104,16 +104,25 @@ int aht10_init(void)
     i2c_gpio_init();
     vTaskDelay(pdMS_TO_TICKS(50));    /* sensor power-up time */
 
-    /* initialization / calibration command: 0xE1 0x08 0x00 */
-    i2c_start();
-    if (!i2c_write_byte(AHT10_ADDR_W)) { i2c_stop(); return AHT10_ERR_NO_ACK_ADDR_W; }
-    if (!i2c_write_byte(0xE1) || !i2c_write_byte(0x08) || !i2c_write_byte(0x00)) {
+    /* Initialization / calibration command.
+     * AHT10 uses 0xE1; AHT20 (and some clones sold as AHT10) use 0xBE.
+     * Try 0xE1 first, then 0xBE. Both are followed by 0x08 0x00. */
+    static const uint8_t init_cmds[2] = { 0xE1, 0xBE };
+    for (int k = 0; k < 2; k++) {
+        i2c_start();
+        if (!i2c_write_byte(AHT10_ADDR_W)) {
+            i2c_stop();
+            return AHT10_ERR_NO_ACK_ADDR_W;   /* sensor not on the bus at all */
+        }
+        if (i2c_write_byte(init_cmds[k]) && i2c_write_byte(0x08) && i2c_write_byte(0x00)) {
+            i2c_stop();
+            vTaskDelay(pdMS_TO_TICKS(20));
+            return 0;
+        }
         i2c_stop();
-        return AHT10_ERR_NO_ACK_CMD;
+        vTaskDelay(pdMS_TO_TICKS(5));
     }
-    i2c_stop();
-    vTaskDelay(pdMS_TO_TICKS(20));
-    return 0;
+    return AHT10_ERR_NO_ACK_CMD;
 }
 
 int aht10_read(int32_t *temp_c_x100, int32_t *rh_x100)
