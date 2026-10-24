@@ -107,7 +107,7 @@ All errors across all routes strictly return the standardized JSON format:
 
 * **`GET /readings/latest`**
   * Returns the latest sensor readings and `"last_update"` (server Unix timestamp) for the mobile app's stale-data indicator.
-  * **`GET /readings/history`**
+* **`GET /readings/history`**
   * Returns a chronological list of recent sensor readings (newest first) for charts/logs.
   * Optional query filters: `?device_id=device1&limit=50`
 * **`GET /events`**
