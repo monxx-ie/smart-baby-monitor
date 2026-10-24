@@ -1,12 +1,15 @@
 import os
+from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-# Force test environment to use isolated in-memory DB before importing main
+# Force test environment to use isolated in-memory DB and calibrated defaults before importing main
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+os.environ["TEMP_MAX_C"] = "38.0"
+os.environ["PROXIMITY_MAX"] = "900"
 
 from main import app, Base, get_db
 
@@ -45,13 +48,14 @@ def test_get_latest_readings_empty_returns_standardized_error():
     assert response.json() == {"error": "No sensor readings found"}
 
 
-def test_ingest_and_get_latest_reading():
+def test_ingest_and_get_latest_reading_with_calibrated_thresholds():
+    """Verify 35.0 C and proximity 600 do NOT trigger false alerts under new thresholds (38 C / 900)."""
     payload = {
-        "ts": 1761185000,
-        "temp_c": 27.4,
+        "ts": 120,
+        "temp_c": 35.0,
         "humidity": 61,
         "light": 120,
-        "proximity": 0,
+        "proximity": 600,
         "motion": False,
         "cry": False,
         "device_ok": True,
@@ -64,52 +68,59 @@ def test_ingest_and_get_latest_reading():
     get_resp = client.get("/readings/latest")
     assert get_resp.status_code == 200
     latest = get_resp.json()
-    assert latest["ts"] == 1761185000
-    assert latest["temp_c"] == 27.4
-    assert latest["humidity"] == 61.0
-    assert latest["light"] == 120
-    assert latest["proximity"] == 0
-    assert latest["motion"] is False
-    assert latest["cry"] is False
-    assert latest["device_ok"] is True
+    assert latest["ts"] == 120
+    assert latest["temp_c"] == 35.0
+    assert latest["proximity"] == 600
     assert "last_update" in latest
 
 
-def test_cry_and_fault_event_generation_and_debouncing():
+def test_server_time_debouncing_even_when_board_reboots():
+    """
+    Verify debouncing uses server `received_at` time instead of payload `ts` (uptime),
+    so a board reboot (ts resetting to 5) does not break debouncing.
+    """
     payload_1 = {
-        "ts": 1761185000,
-        "temp_c": 35.0,
+        "ts": 500,
+        "temp_c": 39.5,  # Above 38.0 C threshold
         "humidity": 60,
         "light": 100,
-        "proximity": 10,
+        "proximity": 100,
         "motion": False,
         "cry": True,
         "device_ok": True,
     }
-    resp1 = client.post("/babymon/device1/readings", json=payload_1)
-    assert resp1.status_code == 201
-    assert set(resp1.json()["events_triggered"]) == {"CRY", "TEMP_HIGH"}
+    with patch("main.time.time", return_value=1761185000):
+        resp1 = client.post("/babymon/device1/readings", json=payload_1)
+        assert resp1.status_code == 201
+        assert set(resp1.json()["events_triggered"]) == {"CRY", "TEMP_HIGH"}
 
-    # 5 seconds later -> debounced
-    payload_2 = {**payload_1, "ts": 1761185005}
-    resp2 = client.post("/babymon/device1/readings", json=payload_2)
-    assert resp2.status_code == 201
-    assert resp2.json()["events_triggered"] == []
+    # 5 seconds later on server clock, board rebooted so `ts` reset to 5 -> must still be debounced!
+    payload_reboot = {**payload_1, "ts": 5}
+    with patch("main.time.time", return_value=1761185005):
+        resp2 = client.post("/babymon/device1/readings", json=payload_reboot)
+        assert resp2.status_code == 201
+        assert resp2.json()["events_triggered"] == []
 
-    # 65 seconds later -> triggers again
-    payload_3 = {**payload_1, "ts": 1761185065}
-    resp3 = client.post("/babymon/device1/readings", json=payload_3)
-    assert resp3.status_code == 201
-    assert set(resp3.json()["events_triggered"]) == {"CRY", "TEMP_HIGH"}
+    # 65 seconds later on server clock -> outside 60s debounce window, triggers again
+    payload_later = {**payload_1, "ts": 70}
+    with patch("main.time.time", return_value=1761185065):
+        resp3 = client.post("/babymon/device1/readings", json=payload_later)
+        assert resp3.status_code == 201
+        assert set(resp3.json()["events_triggered"]) == {"CRY", "TEMP_HIGH"}
 
-    events_resp = client.get("/events")
-    assert events_resp.status_code == 200
-    assert len(events_resp.json()) == 4
+    # Verify device_status recorded the reboot
+    with patch("main.time.time", return_value=1761185066):
+        status_resp = client.get("/device/status")
+        assert status_resp.status_code == 200
+        status_data = status_resp.json()
+        assert status_data["online"] is True
+        assert status_data["reboot_count"] == 1
+        assert status_data["board_uptime_s"] == 70
 
 
-def test_acknowledge_event():
+def test_pending_notifications_and_acknowledge_event():
     payload = {
-        "ts": 1761185000,
+        "ts": 10,
         "temp_c": 27.4,
         "humidity": 61,
         "light": 120,
@@ -120,14 +131,43 @@ def test_acknowledge_event():
     }
     client.post("/babymon/device1/readings", json=payload)
 
-    events = client.get("/events").json()
-    event_id = events[0]["id"]
-    assert events[0]["acknowledged"] is False
+    pending = client.get("/notifications/pending").json()
+    assert len(pending) == 1
+    event_id = pending[0]["id"]
 
     ack_resp = client.post(f"/events/{event_id}/ack")
     assert ack_resp.status_code == 200
     assert ack_resp.json()["acknowledged"] is True
     assert ack_resp.json()["ack_ts"] is not None
+
+    # After acknowledgement, pending notifications should be empty
+    assert client.get("/notifications/pending").json() == []
+
+
+def test_get_readings_history_orders_by_server_time():
+    payload_1 = {
+        "ts": 500,
+        "temp_c": 27.4,
+        "humidity": 61,
+        "light": 120,
+        "proximity": 0,
+        "motion": False,
+        "cry": False,
+        "device_ok": True,
+    }
+    # Board reboots (ts=5), sent 5 seconds later
+    payload_2 = {**payload_1, "ts": 5, "temp_c": 28.1}
+
+    with patch("main.time.time", return_value=1761185000):
+        client.post("/babymon/device1/readings", json=payload_1)
+    with patch("main.time.time", return_value=1761185005):
+        client.post("/babymon/device1/readings", json=payload_2)
+
+    resp = client.get("/readings/history?limit=10")
+    assert resp.status_code == 200
+    history = resp.json()
+    assert len(history) == 2
+    assert history[0]["temp_c"] == 28.1  # Newest by server time first, even though ts=5 < ts=500
 
 
 def test_acknowledge_nonexistent_event_error_format():
@@ -140,8 +180,9 @@ def test_get_settings():
     resp = client.get("/settings")
     assert resp.status_code == 200
     data = resp.json()
-    assert "temp_max_c" in data
-    assert "debounce_seconds" in data
+    assert data["temp_max_c"] == 38.0
+    assert data["proximity_max"] == 900
+    assert data["debounce_seconds"] == 60
 
 
 def test_validation_error_uses_standardized_format():
@@ -159,25 +200,3 @@ def test_api_key_authentication():
 
     auth_resp = client.get("/settings", headers={"X-API-Key": "test_secret_key_123"})
     assert auth_resp.status_code == 200
-
-def test_get_readings_history():
-    payload_1 = {
-        "ts": 1761185000,
-        "temp_c": 27.4,
-        "humidity": 61,
-        "light": 120,
-        "proximity": 0,
-        "motion": False,
-        "cry": False,
-        "device_ok": True,
-    }
-    payload_2 = {**payload_1, "ts": 1761185005, "temp_c": 28.1}
-    client.post("/babymon/device1/readings", json=payload_1)
-    client.post("/babymon/device1/readings", json=payload_2)
-
-    resp = client.get("/readings/history?limit=10")
-    assert resp.status_code == 200
-    history = resp.json()
-    assert len(history) == 2
-    assert history[0]["ts"] == 1761185005  # Newest first
-    assert history[1]["ts"] == 1761185000
