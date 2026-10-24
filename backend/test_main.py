@@ -159,3 +159,25 @@ def test_api_key_authentication():
 
     auth_resp = client.get("/settings", headers={"X-API-Key": "test_secret_key_123"})
     assert auth_resp.status_code == 200
+
+def test_get_readings_history():
+    payload_1 = {
+        "ts": 1761185000,
+        "temp_c": 27.4,
+        "humidity": 61,
+        "light": 120,
+        "proximity": 0,
+        "motion": False,
+        "cry": False,
+        "device_ok": True,
+    }
+    payload_2 = {**payload_1, "ts": 1761185005, "temp_c": 28.1}
+    client.post("/babymon/device1/readings", json=payload_1)
+    client.post("/babymon/device1/readings", json=payload_2)
+
+    resp = client.get("/readings/history?limit=10")
+    assert resp.status_code == 200
+    history = resp.json()
+    assert len(history) == 2
+    assert history[0]["ts"] == 1761185005  # Newest first
+    assert history[1]["ts"] == 1761185000

@@ -392,6 +392,41 @@ def get_latest_reading(device_id: str = "device1", db: Session = Depends(get_db)
         device_ok=latest.device_ok,
     )
 
+@app.get(
+    "/readings/history",
+    response_model=List[LatestReadingResponse],
+    dependencies=[Depends(verify_api_key)],
+)
+def get_readings_history(
+    device_id: str = "device1",
+    limit: int = 50,
+    db: Session = Depends(get_db),
+):
+    """
+    GET /readings/history -> Returns recent historical sensor readings (newest first).
+    """
+    rows = (
+        db.query(ReadingModel)
+        .filter(ReadingModel.device_id == device_id)
+        .order_by(desc(ReadingModel.ts), desc(ReadingModel.id))
+        .limit(limit)
+        .all()
+    )
+    return [
+        LatestReadingResponse(
+            device_id=r.device_id,
+            ts=r.ts,
+            last_update=r.received_at,
+            temp_c=r.temp_c,
+            humidity=r.humidity,
+            light=r.light,
+            proximity=r.proximity,
+            motion=r.motion,
+            cry=r.cry,
+            device_ok=r.device_ok,
+        )
+        for r in rows
+    ]
 
 @app.get(
     "/events",
