@@ -339,6 +339,11 @@ static void handle_rx(void)
                 }
             }
         } else if (ev < 32) {
+            uint32_t elen = 0, eres = 0;
+            memcpy(&elen, &rx_pkt.buffer[4], 4);
+            memcpy(&eres, &rx_pkt.buffer[8], 4);
+            log_printf("RW007 event %lu len %lu result %ld data_len %lu\r\n", (unsigned long)ev,
+                       (unsigned long)elen, (long)eres, (unsigned long)rx_pkt.data_len);
             ev_flags |= (1u << ev);
         }
     }
@@ -523,12 +528,17 @@ int rw007_wifi_join(const char *ssid, const char *pass, uint32_t timeout_ms)
     v.info.rssi = 0;
     v.info.hidden = 0;
     memcpy(v.passwd, pass, pl);
-    ev_flags &= ~((1u << EVT_CONNECT) | (1u << EVT_CONNECT_FAIL));
-    rc = rw007_command(RW007_CMD_JOIN, &v, sizeof(v), NULL, 0, NULL, 10000);
-    log_printf("RW007 join cmd rc %d\r\n", rc);
-    uint32_t ev = wait_events((1u << EVT_CONNECT) | (1u << EVT_CONNECT_FAIL), timeout_ms);
-    if (ev & (1u << EVT_CONNECT)) {
-        return RW007_OK;
+    uint32_t ev = 0;
+    for (int attempt = 1; attempt <= 3; attempt++) {
+        vTaskDelay(pdMS_TO_TICKS(500));
+        ev_flags &= ~((1u << EVT_CONNECT) | (1u << EVT_CONNECT_FAIL));
+        rc = rw007_command(RW007_CMD_JOIN, &v, sizeof(v), NULL, 0, NULL, 10000);
+        log_printf("RW007 join attempt %d cmd rc %d\r\n", attempt, rc);
+        ev = wait_events((1u << EVT_CONNECT) | (1u << EVT_CONNECT_FAIL), timeout_ms);
+        if (ev & (1u << EVT_CONNECT)) {
+            return RW007_OK;
+        }
+        (void)rw007_command(RW007_CMD_DISCONNECT, NULL, 0, NULL, 0, NULL, 3000);
     }
     return (ev & (1u << EVT_CONNECT_FAIL)) ? RW007_ERR_JOIN : RW007_ERR_TMO;
 }
