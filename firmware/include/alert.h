@@ -16,5 +16,6 @@ void ui_start(void);                    /* init GPIO and create the UI task */
 void alert_raise(const char *reason);   /* start alert (no-op if already active) */
 void alert_ack(void);                   /* acknowledge / silence */
 int  alert_is_active(void);
+const char *alert_reason(void);         /* text of the active alert, "" if none */
 
 #endif

@@ -10,6 +10,7 @@
 #include "status.h"
 #include "lcd.h"
 #include "watchdog.h"
+#include "monitor.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -169,6 +170,8 @@ static void SensorTask(void *arg)
         log_printf("ICM20608 ok (WHO_AM_I 0x%02X)\r\n", icm20608_last_id());
     }
     status_t st = {0};
+    monitor_t mon;
+    monitor_init(&mon);
     TickType_t last = xTaskGetTickCount();
     for (;;) {
         int32_t t = 0, h = 0;
@@ -227,6 +230,15 @@ static void SensorTask(void *arg)
         }
         st.update_tick = xTaskGetTickCount();
         status_set(&st);
+
+        /* local alert rules (thresholds in monitor.h) */
+        int cond = monitor_eval(&mon, &st,
+                                (uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS,
+                                alert_is_active());
+        if (cond >= 0) {
+            alert_raise(monitor_name(cond));
+        }
+
         if (wdg_test_hang_requested()) {
             for (;;) { }                   /* simulated stuck task */
         }

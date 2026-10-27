@@ -224,7 +224,7 @@ static void DisplayTask(void *arg)
         TickType_t now = xTaskGetTickCount();
 
         if (alert_is_active()) {
-            lcd_line(40, COL_ERR, "ALERT! PRESS DOWN");
+            lcd_line(40, COL_ERR, "ALERT %s", alert_reason());
         } else {
             lcd_line(40, COL_GOOD, "STATUS: OK");
         }

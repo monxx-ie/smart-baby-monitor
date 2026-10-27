@@ -1,0 +1,60 @@
+#ifndef MONITOR_H
+#define MONITOR_H
+
+#include <stdint.h>
+#include "status.h"
+
+/* Local alert rules. Pure logic: no hardware or FreeRTOS calls, so it can be
+ * unit tested on a PC.
+ *
+ * Rules (documented thresholds, to be justified in the report):
+ *  - A condition must be true for MON_CONFIRM readings in a row before it
+ *    raises an alert (sensor update every 2 s -> about 4 s).
+ *  - Hysteresis stops a value sitting on a threshold from flapping.
+ *  - After the caregiver acknowledges, the same condition stays silent for
+ *    MON_MUTE_MS, then reminds again if it is still true.
+ *  - A sensor that fails MON_FAULT_AFTER reads in a row is a device fault.
+ *    A missing sensor is never treated as "room is fine".
+ *  - Proximity is only a local obstruction/placement indication. */
+
+#define MON_TEMP_MAX_C100   3800   /* 38.00 C  (raised for our warm demo board) */
+#define MON_TEMP_MIN_C100   1800   /* 18.00 C */
+#define MON_HUM_MAX_H100    7500   /* 75.00 %RH */
+#define MON_HUM_MIN_H100    3000   /* 30.00 %RH */
+#define MON_PS_MAX           900   /* proximity counts, 0..1023 */
+
+#define MON_HYST_T100        100   /* 1.00 C */
+#define MON_HYST_H100        300   /* 3.00 %RH */
+#define MON_HYST_PS           50
+
+#define MON_CONFIRM            2   /* consecutive readings */
+#define MON_FAULT_AFTER        3   /* consecutive failed reads */
+#define MON_MUTE_MS        60000u  /* silence after acknowledge */
+
+typedef enum {
+    MON_FAULT = 0,
+    MON_TEMP_HIGH,
+    MON_TEMP_LOW,
+    MON_HUM_HIGH,
+    MON_HUM_LOW,
+    MON_OBSTRUCT,
+    MON_COUNT
+} mon_cond_t;
+
+typedef struct {
+    uint8_t  on[MON_COUNT];          /* condition currently true (with hysteresis) */
+    uint8_t  count[MON_COUNT];       /* consecutive readings it was true */
+    uint32_t mute_until[MON_COUNT];  /* ms tick until which it stays silent */
+    uint8_t  fail[3];                /* consecutive failed reads: aht, als, imu */
+    int      prev_alert;             /* alert state at the last evaluation */
+} monitor_t;
+
+void        monitor_init(monitor_t *m);
+
+/* Call once per sensor update. now_ms is a free-running millisecond tick.
+ * Returns the condition to raise now, or -1 for none. */
+int         monitor_eval(monitor_t *m, const status_t *s, uint32_t now_ms, int alert_active);
+
+const char *monitor_name(int cond);  /* short text, max 12 characters */
+
+#endif

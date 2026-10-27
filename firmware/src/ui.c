@@ -23,10 +23,23 @@ static const Key keys[NUM_KEYS] = {
 #define RED_LED_PIN GPIO_PIN_12   /* GPIOF */
 
 static volatile int alert_active;
+static char reason_buf[24];
+
+const char *alert_reason(void)
+{
+    return alert_active ? reason_buf : "";
+}
 
 void alert_raise(const char *reason)
 {
     if (!alert_active) {
+        unsigned i = 0;
+        if (reason) {
+            for (; i < sizeof(reason_buf) - 1 && reason[i]; i++) {
+                reason_buf[i] = reason[i];
+            }
+        }
+        reason_buf[i] = '\0';
         alert_active = 1;
         log_printf("ALERT raised: %s\r\n", reason ? reason : "(none)");
     }
