@@ -32,10 +32,17 @@ int ap3216c_init(void)
 
 int ap3216c_read(uint32_t *als_lux_x100, uint16_t *ps, uint16_t *ir)
 {
+    /* Read the six data registers ONE AT A TIME, low byte before high byte.
+     * A single 6-byte burst read returned repeating IR data in place of ALS
+     * and proximity on this sensor. Finding taken from the public repo
+     * msyennna/rt-spark-edge-ai-consumer-product (src/sensor_probe.cpp); the
+     * code here is our own. */
     uint8_t d[6];
-    int rc = i2c_soft_mem_read(&bus, AP_ADDR, REG_DATA_START, d, 6);
-    if (rc != 0) {
-        return rc;
+    for (uint8_t i = 0; i < 6; i++) {
+        int rc = i2c_soft_mem_read(&bus, AP_ADDR, (uint8_t)(REG_DATA_START + i), &d[i], 1);
+        if (rc != 0) {
+            return rc;
+        }
     }
 
     /* IR: low byte bit7 = overflow (invalid) */

@@ -59,9 +59,26 @@ int monitor_eval(monitor_t *m, const status_t *s, uint32_t now_ms, int alert_act
         now_on[MON_HUM_HIGH]  = (uint8_t)above(s->h100, MON_HUM_MAX_H100, MON_HYST_H100, m->on[MON_HUM_HIGH]);
         now_on[MON_HUM_LOW]   = (uint8_t)below(s->h100, MON_HUM_MIN_H100, MON_HYST_H100, m->on[MON_HUM_LOW]);
     }
+#if MON_OBSTRUCT_ENABLED
     if (s->als_ok) {
-        now_on[MON_OBSTRUCT]  = (uint8_t)above((int32_t)s->ps, MON_PS_MAX, MON_HYST_PS, m->on[MON_OBSTRUCT]);
+        int32_t ps  = (int32_t)s->ps;
+        int32_t lux = (int32_t)s->lux100;
+        if (!m->ps_base_valid) {
+            m->ps_base = ps;
+            m->lux_base = lux;
+            m->ps_base_valid = 1;
+        }
+        int ps_up = above(ps - m->ps_base, MON_PS_DELTA, MON_HYST_PS, m->on[MON_OBSTRUCT]);
+        /* the light must not be rising (lights switched on is not an obstruction) */
+        int light_steady = (lux <= m->lux_base + m->lux_base / 2 + MON_LUX_RISE_SLACK);
+        now_on[MON_OBSTRUCT] = (uint8_t)(ps_up && light_steady);
+        if (!now_on[MON_OBSTRUCT]) {
+            /* follow the room's normal levels slowly; frozen while obstructed */
+            m->ps_base  += (ps  - m->ps_base)  / (1 << MON_PS_BASE_SHIFT);
+            m->lux_base += (lux - m->lux_base) / (1 << MON_PS_BASE_SHIFT);
+        }
     }
+#endif
 
     int raise = -1;
     for (int c = 0; c < MON_COUNT; c++) {

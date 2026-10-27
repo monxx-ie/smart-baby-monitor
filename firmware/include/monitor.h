@@ -19,13 +19,24 @@
 
 #define MON_TEMP_MAX_C100   3800   /* 38.00 C  (raised for our warm demo board) */
 #define MON_TEMP_MIN_C100   1800   /* 18.00 C */
-#define MON_HUM_MAX_H100    7500   /* 75.00 %RH */
+#define MON_HUM_MAX_H100    9000   /* 90.00 %RH (our room reads about 84) */
 #define MON_HUM_MIN_H100    3000   /* 30.00 %RH */
-#define MON_PS_MAX           900   /* proximity counts, 0..1023 */
+/* Obstruction (proximity). Earlier this was disabled because the sensor was
+ * read with a 6-byte burst that returned wrong data; reading the registers one
+ * at a time (see ap3216c.c) fixed it: a hand or paper over the sensor gives
+ * about 1023. Rule: proximity more than MON_PS_DELTA above its normal level
+ * while the room light is not rising. Proximity is a placement indication
+ * only, not infant presence. */
+#ifndef MON_OBSTRUCT_ENABLED
+#define MON_OBSTRUCT_ENABLED   1
+#endif
+#define MON_PS_DELTA          10
+#define MON_LUX_RISE_SLACK   500   /* 5.00 lux, in lux*100, allowed light rise */
 
 #define MON_HYST_T100        100   /* 1.00 C */
 #define MON_HYST_H100        300   /* 3.00 %RH */
-#define MON_HYST_PS           50
+#define MON_HYST_PS            3
+#define MON_PS_BASE_SHIFT      3   /* baseline moves 1/8 of the gap per reading */
 
 #define MON_CONFIRM            2   /* consecutive readings */
 #define MON_FAULT_AFTER        3   /* consecutive failed reads */
@@ -46,6 +57,9 @@ typedef struct {
     uint8_t  count[MON_COUNT];       /* consecutive readings it was true */
     uint32_t mute_until[MON_COUNT];  /* ms tick until which it stays silent */
     uint8_t  fail[3];                /* consecutive failed reads: aht, als, imu */
+    int32_t  ps_base;                /* slowly tracked normal proximity level */
+    int32_t  lux_base;               /* slowly tracked normal light level, lux*100 */
+    uint8_t  ps_base_valid;
     int      prev_alert;             /* alert state at the last evaluation */
 } monitor_t;
 

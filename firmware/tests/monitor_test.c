@@ -90,7 +90,7 @@ int main(void)
     CHECK(monitor_eval(&m, &s, 2000, 0) == MON_TEMP_LOW);
     monitor_init(&m);
     s = good();
-    s.h100 = 8000;
+    s.h100 = 9500;
     monitor_eval(&m, &s, 0, 0);
     CHECK(monitor_eval(&m, &s, 2000, 0) == MON_HUM_HIGH);
     monitor_init(&m);
@@ -99,12 +99,104 @@ int main(void)
     monitor_eval(&m, &s, 0, 0);
     CHECK(monitor_eval(&m, &s, 2000, 0) == MON_HUM_LOW);
 
-    /* obstruction from proximity */
+#if MON_OBSTRUCT_ENABLED
+    /* obstruction: proximity rises MON_PS_DELTA above the room's normal level */
     monitor_init(&m);
     s = good();
-    s.ps = 1000;
+    s.ps = 2;
+    CHECK(monitor_eval(&m, &s, 0, 0) == -1);          /* first reading sets the baseline */
+    s.ps = 17;                                         /* covering finger on our board */
+    CHECK(monitor_eval(&m, &s, 2000, 0) == -1);
+    CHECK(monitor_eval(&m, &s, 4000, 0) == MON_OBSTRUCT);
+
+    /* lights switched off (proximity and light both fall): no alarm */
+    monitor_init(&m);
+    s = good();
+    s.ps = 16;
+    s.lux100 = 9200;
     monitor_eval(&m, &s, 0, 0);
-    CHECK(monitor_eval(&m, &s, 2000, 0) == MON_OBSTRUCT);
+    s.ps = 0;
+    s.lux100 = 0;
+    for (int i = 1; i < 8; i++) {
+        CHECK(monitor_eval(&m, &s, (uint32_t)i * 2000, 0) == -1);
+    }
+
+    /* lights switched on (proximity and light both rise): no alarm */
+    monitor_init(&m);
+    s = good();
+    s.ps = 0;
+    s.lux100 = 0;
+    monitor_eval(&m, &s, 0, 0);
+    s.ps = 16;
+    s.lux100 = 9200;
+    for (int i = 1; i < 8; i++) {
+        CHECK(monitor_eval(&m, &s, (uint32_t)i * 2000, 0) == -1);
+    }
+
+    /* finger over the sensor in a dim room: proximity rises, light stays low: alarm */
+    monitor_init(&m);
+    s = good();
+    s.ps = 1;
+    s.lux100 = 0;
+    monitor_eval(&m, &s, 0, 0);
+    s.ps = 16;
+    CHECK(monitor_eval(&m, &s, 2000, 0) == -1);
+    CHECK(monitor_eval(&m, &s, 4000, 0) == MON_OBSTRUCT);
+
+    /* a rise smaller than the delta does not alarm */
+    monitor_init(&m);
+    s = good();
+    s.ps = 2;
+    monitor_eval(&m, &s, 0, 0);
+    s.ps = 2 + MON_PS_DELTA - 1;
+    for (int i = 1; i < 6; i++) {
+        CHECK(monitor_eval(&m, &s, (uint32_t)i * 2000, 0) == -1);
+    }
+
+    /* a bright room (high but steady proximity) does not alarm */
+    monitor_init(&m);
+    s = good();
+    s.ps = 450;
+    for (int i = 0; i < 10; i++) {
+        CHECK(monitor_eval(&m, &s, (uint32_t)i * 2000, 0) == -1);
+    }
+
+    /* the baseline follows slow changes, so slow drift does not alarm */
+    monitor_init(&m);
+    s = good();
+    s.ps = 2;
+    monitor_eval(&m, &s, 0, 0);
+    for (int v = 3; v <= 400; v += 1) {               /* +1 per 2 s reading, like a sunrise */
+        s.ps = (uint16_t)v;
+        CHECK(monitor_eval(&m, &s, (uint32_t)v * 2000, 0) == -1);
+    }
+
+    /* the baseline stays frozen while obstructed (no "getting used to it") */
+    monitor_init(&m);
+    s = good();
+    s.ps = 2;
+    monitor_eval(&m, &s, 0, 0);
+    s.ps = 30;
+    monitor_eval(&m, &s, 2000, 0);
+    CHECK(monitor_eval(&m, &s, 4000, 0) == MON_OBSTRUCT);
+    for (int i = 3; i < 40; i++) {
+        monitor_eval(&m, &s, (uint32_t)i * 2000, 1);
+    }
+    CHECK(m.on[MON_OBSTRUCT] == 1);
+
+#endif
+
+    /* obstruction is disabled by default: a proximity change never alarms */
+#if !MON_OBSTRUCT_ENABLED
+    monitor_init(&m);
+    s = good();
+    s.ps = 1;
+    monitor_eval(&m, &s, 0, 0);
+    s.ps = 900;
+    for (int i = 1; i < 6; i++) {
+        CHECK(monitor_eval(&m, &s, (uint32_t)i * 2000, 0) == -1);
+    }
+#endif
 
     /* failed sensor: fault after MON_FAULT_AFTER reads, never "room is fine" */
     monitor_init(&m);

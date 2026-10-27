@@ -15,7 +15,7 @@ Status column: **tested** = verified on our board, **planned** = to do, **check*
 | Buzzer (PB0) | Yes | Local alarm sound | tested |
 | Buttons (PC5, PC1, PC0, PC4) | Yes | UP = test alert, DOWN = acknowledge/mute, LEFT = watchdog test | tested |
 | Wi-Fi module RW007 (SPI2) | Yes | Send readings and events to the backend | planned |
-| ES8388 audio codec (I2C 0x10, I2S3) with onboard microphone M1 | Yes, if the onboard microphone is accepted | Audio capture for cry detection | schematic shows it; planned, needs board test |
+| ES8388 audio codec (I2C 0x10, I2S3) with onboard microphone M1 | Yes | Audio capture for cry detection. The instructor confirmed that the onboard microphone is acceptable, so no external microphone is used | schematic shows it; planned, needs board test |
 | RTC (32.768 kHz crystal X1 on the board) | Yes | Timestamps for readings and queued events | planned |
 | W25Q128 SPI flash (16 MB) | Maybe | Keep essential events during a network outage | planned |
 | TF (microSD) slot (SDIO) | Maybe | Alternative event storage | check |
@@ -47,11 +47,9 @@ Why software I2C: the AHT10 bus (PE0/PE1) is not a hardware I2C bus on this chip
 
 | Part | Function | Why onboard hardware cannot do it |
 |---|---|---|
-| Decision pending: external analog microphone module (for example MAX4466 or MAX9814) | Capture audio for cry detection | The project document asks for an external microphone. The Spark-1 schematic shows an ES8388 codec with an onboard microphone (M1), so an external module is only needed if the instructor requires it or the onboard microphone does not work on our board |
-| Jumper wires | Only if an external microphone module is used | |
-| USB cable | Power, ST-Link flashing and serial log | |
+| None | | All functions use onboard resources. A USB cable provides power, ST-Link flashing and the serial log |
 
-No other external hardware is planned. Wi-Fi uses the onboard RW007; no external Wi-Fi module is used.
+No external hardware is used. The project document mentions an external microphone because the reference description did not list one, but the Spark-1 schematic shows an ES8388 codec with an onboard microphone (M1), and the instructor confirmed that using it is acceptable. Wi-Fi uses the onboard RW007. If the onboard microphone fails on our board, an external analog microphone module on an ADC pin is the fallback.
 
 ## 4. Safety note
 
