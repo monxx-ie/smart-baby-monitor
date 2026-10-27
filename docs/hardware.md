@@ -36,7 +36,7 @@ Any resource marked "Maybe" or "not yet decided" will be either used or listed a
 | Buzzer | PB0 | |
 | LCD data D0..D7 | PD14, PD15, PD0, PD1, PE7, PE8, PE9, PE10 | FSMC bank 3, 8-bit |
 | LCD control | NOE PD4, NWE PD5, NE3 PG10, RS (A18) PD13, reset PD3, backlight PF9 | |
-| Wi-Fi RW007 (SPI2) | SCK PB13, MISO PC2, MOSI PC3, CS PD10, INT/BUSY PG11, RESET PG15 | from the Spark-1 schematic V1.0, not yet tested |
+| Wi-Fi RW007 (SPI2) | SCK PB13, MISO PC2, MOSI PC3, CS PF10, INT/BUSY PG11, RESET PG15 | from the Spark-1 schematic V1.0, not yet tested |
 | Audio codec ES8388 control | I2C2: SCL PF1, SDA PF0, address 0x10 | same bus as AP3216C and ICM20608 |
 | Audio codec ES8388 data (I2S3) | MCK PC7, SCK (BCLK) PB3, WS (LRC) PA15, SD (to codec) PB5, ext_SD (ADC data from codec) PB4 | from the schematic, not yet tested |
 | Sensor interrupt lines (unused so far) | ICM20608 INT PG12, AP3216C INT PG13 | |

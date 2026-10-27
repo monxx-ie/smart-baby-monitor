@@ -11,6 +11,13 @@
 #include "lcd.h"
 #include "watchdog.h"
 #include "monitor.h"
+#include "rw007.h"
+#if defined(__has_include)
+#if __has_include("secrets.h")
+#include "secrets.h"      /* git-ignored: Wi-Fi name and password */
+#define HAVE_SECRETS 1
+#endif
+#endif
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -262,6 +269,32 @@ void vApplicationMallocFailedHook(void)
     for (;;) { }
 }
 
+/* Wi-Fi bring-up (step 1): reset the RW007 and read its serial number and
+ * version over SPI. Replaced by the full connectivity task in later steps. */
+static void WifiTask(void *arg)
+{
+    (void)arg;
+    int rc = rw007_init();
+    if (rc != 0) {
+        log_printf("RW007 init failed %d\r\n", rc);
+        vTaskDelete(NULL);
+    }
+    char sn[40] = {0};
+    char ver[40] = {0};
+    uint32_t n = 0;
+    rc = rw007_command(RW007_CMD_GET_SN, NULL, 0, sn, sizeof(sn) - 1, &n, 3000);
+    log_printf("RW007 sn [%s] rc %d\r\n", sn, rc);
+    rc = rw007_command(RW007_CMD_GET_VSR, NULL, 0, ver, sizeof(ver) - 1, &n, 3000);
+    log_printf("RW007 version [%s] rc %d\r\n", ver, rc);
+#ifdef HAVE_SECRETS
+    rc = rw007_wifi_join(WIFI_SSID, WIFI_PASSWORD, 20000);
+    log_printf("Wi-Fi join %s (rc %d)\r\n", rc == 0 ? "OK" : "FAILED", rc);
+#else
+    log_printf("Wi-Fi: include/secrets.h missing, join skipped\r\n");
+#endif
+    vTaskDelete(NULL);
+}
+
 int main(void)
 {
     HAL_Init();
@@ -276,6 +309,7 @@ int main(void)
     xTaskCreate(BlinkTask, "blink", 256, NULL, 1, NULL);
     xTaskCreate(LogTask,   "log",   512, NULL, 1, NULL);
     xTaskCreate(SensorTask, "sensor", 512, NULL, 2, NULL);
+    xTaskCreate(WifiTask, "wifi", 768, NULL, 2, NULL);
     ui_start();
     lcd_start();
     wdg_start();
