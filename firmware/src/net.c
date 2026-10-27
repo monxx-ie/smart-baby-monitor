@@ -1,6 +1,8 @@
 #include "net.h"
 #include "rw007.h"
 #include "log.h"
+#include "status.h"
+#include "alert.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <string.h>
@@ -99,6 +101,7 @@ static void log_ip(void)
                ip4_addr1(g), ip4_addr2(g), ip4_addr3(g), ip4_addr4(g));
 }
 
+#ifndef SERVER_HOST
 /* Quick test: HTTP GET to a public site, log the first line of the answer. */
 static void http_test(const char *host)
 {
@@ -143,6 +146,138 @@ static void http_test(const char *host)
     lwip_close(s);
     lwip_freeaddrinfo(res);
 }
+#endif /* !SERVER_HOST */
+
+/* ---------- reading upload (HTTP POST, JSON, X-API-Key) ---------- */
+#ifdef SERVER_HOST
+#ifndef SERVER_PORT
+#define SERVER_PORT 8000
+#endif
+#ifndef SERVER_PATH
+#define SERVER_PATH "/babymon/device1/readings"
+#endif
+#ifndef DEVICE_ID
+#define DEVICE_ID "device1"
+#endif
+#ifndef POST_PERIOD_MS
+#define POST_PERIOD_MS 10000
+#endif
+
+/* value*100 -> "-12.34" (JSON number, no float printf needed) */
+static void fmt100(char *out, size_t n, int32_t v)
+{
+    uint32_t a = v < 0 ? (uint32_t)(-v) : (uint32_t)v;
+    snprintf(out, n, "%s%lu.%02lu", v < 0 ? "-" : "", (unsigned long)(a / 100),
+             (unsigned long)(a % 100));
+}
+
+/* Build the JSON body. A sensor that failed its last read is sent as null,
+ * never as a made-up value. */
+static int build_json(char *out, size_t n, uint32_t seq, const status_t *st)
+{
+    char t[16] = "null", h[16] = "null", l[16] = "null", ps[8] = "null";
+    if (st->aht_ok) {
+        fmt100(t, sizeof(t), st->t100);
+        fmt100(h, sizeof(h), st->h100);
+    }
+    if (st->als_ok) {
+        fmt100(l, sizeof(l), (int32_t)st->lux100);
+        snprintf(ps, sizeof(ps), "%u", (unsigned)st->ps);
+    }
+    return snprintf(out, n,
+                    "{\"device_id\":\"%s\",\"seq\":%lu,\"uptime_ms\":%lu,"
+                    "\"temperature_c\":%s,\"humidity_pct\":%s,\"lux\":%s,"
+                    "\"proximity\":%s,\"motion\":%s,\"alert\":\"%s\"}",
+                    DEVICE_ID, (unsigned long)seq,
+                    (unsigned long)((uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS), t, h, l, ps,
+                    st->imu_ok ? (st->motion ? "true" : "false") : "null", alert_reason());
+}
+
+/* One POST. Returns the HTTP status code (200..599) or a negative error:
+ * -1 DNS, -2 socket, -3 connect, -4 send, -5 no answer, -6 bad answer. */
+static int http_post(const char *body, int body_len)
+{
+    struct addrinfo hints;
+    struct addrinfo *res = NULL;
+    char port[8];
+    snprintf(port, sizeof(port), "%d", SERVER_PORT);
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    if (lwip_getaddrinfo(SERVER_HOST, port, &hints, &res) != 0 || res == NULL) {
+        return -1;
+    }
+    int s = lwip_socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) {
+        lwip_freeaddrinfo(res);
+        return -2;
+    }
+    struct timeval tv = { 8, 0 };
+    lwip_setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    lwip_setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    int rc;
+    if (lwip_connect(s, res->ai_addr, res->ai_addrlen) != 0) {
+        rc = -3;
+    } else {
+        char head[256];
+        int hn = snprintf(head, sizeof(head),
+                          "POST %s HTTP/1.1\r\nHost: %s:%d\r\nContent-Type: application/json\r\n"
+                          "X-API-Key: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n",
+                          SERVER_PATH, SERVER_HOST, SERVER_PORT, SERVER_API_KEY, body_len);
+        if (hn <= 0 || hn >= (int)sizeof(head) ||
+            lwip_send(s, head, (size_t)hn, 0) != hn ||
+            lwip_send(s, body, (size_t)body_len, 0) != body_len) {
+            rc = -4;
+        } else {
+            char line[32];
+            int got = lwip_recv(s, line, sizeof(line) - 1, 0);
+            if (got <= 0) {
+                rc = -5;
+            } else {
+                line[got] = 0;
+                int code = 0;
+                /* "HTTP/1.1 200 OK" */
+                if (strncmp(line, "HTTP/1.", 7) == 0 && got >= 12) {
+                    code = (line[9] - '0') * 100 + (line[10] - '0') * 10 + (line[11] - '0');
+                }
+                rc = (code >= 100 && code <= 599) ? code : -6;
+            }
+        }
+    }
+    lwip_close(s);
+    lwip_freeaddrinfo(res);
+    return rc;
+}
+
+static void upload_loop(void)
+{
+    uint32_t seq = 0, ok = 0, fail = 0;
+    char body[256];
+    TickType_t last = xTaskGetTickCount();
+    for (;;) {
+        status_t st;
+        status_get(&st);
+        if (st.update_tick != 0) {              /* wait for the first sensor update */
+            int n = build_json(body, sizeof(body), seq, &st);
+            int rc = (n > 0 && n < (int)sizeof(body)) ? http_post(body, n) : -7;
+            if (rc >= 200 && rc < 300) {
+                ok++;
+                seq++;
+            } else {
+                fail++;
+                log_printf("POST failed (%d), ok %lu fail %lu\r\n", rc, (unsigned long)ok,
+                           (unsigned long)fail);
+            }
+            if (rc >= 200 && rc < 300 && (ok % 6) == 1) {
+                log_printf("POST ok (%d) seq %lu, ok %lu fail %lu, stack min %u\r\n", rc,
+                           (unsigned long)(seq - 1), (unsigned long)ok, (unsigned long)fail,
+                           (unsigned)uxTaskGetStackHighWaterMark(NULL));
+            }
+        }
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(POST_PERIOD_MS));
+    }
+}
+#endif /* SERVER_HOST */
 
 static void net_task(void *arg)
 {
@@ -202,10 +337,16 @@ static void net_task(void *arg)
     log_ip();
     log_printf("free heap %u\r\n", (unsigned)xPortGetFreeHeapSize());
 
+#ifdef SERVER_HOST
+    log_printf("Uploading readings to %s:%d%s every %d ms\r\n", SERVER_HOST, SERVER_PORT, SERVER_PATH,
+               POST_PERIOD_MS);
+    upload_loop();                              /* never returns */
+#else
     http_test("example.com");
     log_printf("net task stack min %u words, free heap %u\r\n",
                (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)xPortGetFreeHeapSize());
     vTaskDelete(NULL);
+#endif
 #endif
 }
 
