@@ -3,6 +3,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
+#include "queue.h"
 #include <string.h>
 #include "stm32f4xx_hal.h"
 
@@ -73,6 +74,16 @@ static uint8_t  tx_sent;               /* set when the last transfer really sent
 static spi_packet_t tx_pkt;             /* static: keeps the task stack small */
 static spi_packet_t rx_pkt;
 
+/* network hooks and the Ethernet transmit pool */
+#define TX_SLOTS 4
+static rw007_eth_rx_fn  eth_rx_hook;
+static rw007_event_fn   event_hook;
+static spi_packet_t     tx_pool[TX_SLOTS];
+static volatile uint8_t tx_used[TX_SLOTS];
+static QueueHandle_t    tx_q;
+static SemaphoreHandle_t wake_sem;       /* given by the INT interrupt and by senders */
+static uint8_t          cur_slot = 0xFF;
+
 /* last command response */
 static uint8_t  resp_buf[SPI_MAX_DATA_LEN];
 static uint32_t resp_len;
@@ -90,8 +101,12 @@ void HAL_GPIO_EXTI_Callback(uint16_t pin)
 {
     if (pin == INT_PIN && int_sem != NULL) {
         BaseType_t woken = pdFALSE;
+        BaseType_t woken2 = pdFALSE;
         xSemaphoreGiveFromISR(int_sem, &woken);
-        portYIELD_FROM_ISR(woken);
+        if (wake_sem != NULL) {
+            xSemaphoreGiveFromISR(wake_sem, &woken2);
+        }
+        portYIELD_FROM_ISR(woken || woken2);
     }
 }
 
@@ -339,6 +354,9 @@ static void handle_rx(void)
                 }
             }
         } else if (ev < 32) {
+            if (event_hook != NULL) {
+                event_hook(ev);
+            }
             uint32_t elen = 0, eres = 0;
             memcpy(&elen, &rx_pkt.buffer[4], 4);
             memcpy(&eres, &rx_pkt.buffer[8], 4);
@@ -347,7 +365,11 @@ static void handle_rx(void)
             ev_flags |= (1u << ev);
         }
     }
-    /* Ethernet frames (DT_STA_ETH) are handled in the network step */
+    else if (rx_pkt.data_type == DT_STA_ETH) {
+        if (eth_rx_hook != NULL && rx_pkt.data_len > 0 && rx_pkt.data_len <= SPI_MAX_DATA_LEN) {
+            eth_rx_hook(rx_pkt.buffer, (uint16_t)rx_pkt.data_len);
+        }
+    }
 }
 
 int rw007_init(void)
@@ -355,7 +377,9 @@ int rw007_init(void)
     if (int_sem == NULL) {
         int_sem = xSemaphoreCreateBinary();
         lock = xSemaphoreCreateMutex();
-        if (int_sem == NULL || lock == NULL) {
+        wake_sem = xSemaphoreCreateBinary();
+        tx_q = xQueueCreate(TX_SLOTS, sizeof(uint8_t));
+        if (int_sem == NULL || lock == NULL || wake_sem == NULL || tx_q == NULL) {
             return RW007_ERR_ARG;
         }
     }
@@ -541,4 +565,87 @@ int rw007_wifi_join(const char *ssid, const char *pass, uint32_t timeout_ms)
         (void)rw007_command(RW007_CMD_DISCONNECT, NULL, 0, NULL, 0, NULL, 3000);
     }
     return (ev & (1u << EVT_CONNECT_FAIL)) ? RW007_ERR_JOIN : RW007_ERR_TMO;
+}
+
+/* ---------- Ethernet frames to and from the network stack ---------- */
+void rw007_set_hooks(rw007_eth_rx_fn rx, rw007_event_fn ev)
+{
+    eth_rx_hook = rx;
+    event_hook = ev;
+}
+
+/* Queue one Ethernet frame for sending. Returns 0, or a negative value when
+ * the transmit pool is full or the frame is too big. Safe from any task. */
+int rw007_send_eth(const void *frame, uint16_t len)
+{
+    if (len == 0 || len > 1514 || tx_q == NULL) {
+        return RW007_ERR_ARG;
+    }
+    int slot = -1;
+    taskENTER_CRITICAL();
+    for (int i = 0; i < TX_SLOTS; i++) {
+        if (!tx_used[i]) {
+            tx_used[i] = 1;
+            slot = i;
+            break;
+        }
+    }
+    taskEXIT_CRITICAL();
+    if (slot < 0) {
+        return RW007_ERR_TMO;
+    }
+    tx_pool[slot].data_type = DT_STA_ETH;
+    tx_pool[slot].data_len = len;
+    memcpy(tx_pool[slot].buffer, frame, len);
+    uint8_t idx = (uint8_t)slot;
+    if (xQueueSend(tx_q, &idx, 0) != pdTRUE) {
+        tx_used[slot] = 0;
+        return RW007_ERR_TMO;
+    }
+    xSemaphoreGive(wake_sem);
+    return RW007_OK;
+}
+
+/* The service task: whenever the module raises INT or a frame is queued, run
+ * transfers until nothing is left. */
+static void pump_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        (void)xSemaphoreTake(wake_sem, pdMS_TO_TICKS(2000));   /* also a slow safety poll */
+        xSemaphoreTake(lock, portMAX_DELAY);
+        for (int loops = 0; loops < 8; loops++) {
+            spi_packet_t *tx = NULL;
+            if (cur_slot == 0xFF) {
+                uint8_t idx;
+                if (xQueueReceive(tx_q, &idx, 0) == pdTRUE) {
+                    cur_slot = idx;
+                }
+            }
+            if (cur_slot != 0xFF) {
+                tx = &tx_pool[cur_slot];
+            }
+            int got = 0;
+            int st = transfer(tx, &got);
+            if (st >= 0 && tx != NULL && tx_sent) {
+                tx_used[cur_slot] = 0;
+                cur_slot = 0xFF;
+            }
+            if (got) {
+                handle_rx();
+            }
+            if (st < 0) {
+                break;                      /* error: try again at the next wake-up */
+            }
+            if (!(st == 1 || got || cur_slot != 0xFF || uxQueueMessagesWaiting(tx_q) > 0)) {
+                break;
+            }
+        }
+        xSemaphoreGive(lock);
+    }
+}
+
+int rw007_service_start(void)
+{
+    return xTaskCreate(pump_task, "rw007", 640, NULL, 3, NULL) == pdPASS ? RW007_OK : RW007_ERR_ARG;
 }

@@ -49,4 +49,21 @@ int rw007_command(uint32_t cmd, const void *in, uint32_t len,
  * timeout_ms for the connection. Returns 0 when connected. */
 int rw007_wifi_join(const char *ssid, const char *pass, uint32_t timeout_ms);
 
+/* Events from the module (event numbers of the vendor protocol) */
+#define RW007_EVT_CONNECT     1
+#define RW007_EVT_CONNECT_FAIL 2
+#define RW007_EVT_DISCONNECT  3
+
+/* Network stack hooks. rx: called with every Ethernet frame received. ev:
+ * called for module events. Both run in the service task: keep them short. */
+typedef void (*rw007_eth_rx_fn)(const uint8_t *frame, uint16_t len);
+typedef void (*rw007_event_fn)(uint32_t event);
+void rw007_set_hooks(rw007_eth_rx_fn rx, rw007_event_fn ev);
+
+/* Queue an Ethernet frame (max 1514 bytes). 0 = queued. */
+int rw007_send_eth(const void *frame, uint16_t len);
+
+/* Start the service task that moves frames and events (after a successful join). */
+int rw007_service_start(void);
+
 #endif
