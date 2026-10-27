@@ -18,19 +18,19 @@ load_dotenv()
 # =====================================================================
 # CONFIGURATION & SECRETS (No hardcoded secrets)
 # =====================================================================
-# Defaults to XAMPP MySQL if .env is loaded, or falls back to local XAMPP URL
 DATABASE_URL = os.getenv(
     "DATABASE_URL", "mysql+pymysql://root:@127.0.0.1:3306/babymon_db"
 )
 
 DEFAULT_SETTINGS = {
     "temp_min_c": float(os.getenv("TEMP_MIN_C", "20.0")),
-    "temp_max_c": float(os.getenv("TEMP_MAX_C", "32.0")),
+    "temp_max_c": float(os.getenv("TEMP_MAX_C", "38.0")),
     "humidity_min": float(os.getenv("HUMIDITY_MIN", "30.0")),
     "humidity_max": float(os.getenv("HUMIDITY_MAX", "75.0")),
-    "proximity_max": int(os.getenv("PROXIMITY_MAX", "500")),
+    "proximity_max": int(os.getenv("PROXIMITY_MAX", "900")),
     "debounce_seconds": int(os.getenv("ALERT_DEBOUNCE_SECONDS", "60")),
 }
+STALE_TIMEOUT_SECONDS = int(os.getenv("STALE_TIMEOUT_SECONDS", "15"))
 
 # =====================================================================
 # DATABASE SETUP (SQLAlchemy + XAMPP MySQL)
@@ -39,7 +39,7 @@ connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite")
 engine = create_engine(
     DATABASE_URL,
     connect_args=connect_args,
-    pool_pre_ping=True,  # Keeps MySQL connection alive if XAMPP idles
+    pool_pre_ping=True,
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
@@ -50,8 +50,8 @@ class ReadingModel(Base):
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     device_id = Column(String(50), index=True, default="device1", nullable=False)
-    ts = Column(BigInteger, index=True, nullable=False)
-    received_at = Column(BigInteger, nullable=False)
+    ts = Column(BigInteger, index=True, nullable=False)          # Board uptime / timestamp
+    received_at = Column(BigInteger, index=True, nullable=False) # Server Unix timestamp (seconds)
     temp_c = Column(Float, nullable=False)
     humidity = Column(Float, nullable=False)
     light = Column(Integer, nullable=False)
@@ -66,12 +66,22 @@ class EventModel(Base):
 
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     device_id = Column(String(50), index=True, default="device1", nullable=False)
-    ts = Column(BigInteger, index=True, nullable=False)
+    ts = Column(BigInteger, index=True, nullable=False)          # Server Unix timestamp when event occurred
     event_type = Column(String(50), index=True, nullable=False)  # CRY, TEMP_HIGH, DEVICE_FAULT, etc.
     severity = Column(String(20), nullable=False)                # CRITICAL, WARNING
     message = Column(String(255), nullable=False)
     acknowledged = Column(Boolean, default=False, nullable=False)
     ack_ts = Column(BigInteger, nullable=True)
+
+
+class DeviceStatusModel(Base):
+    __tablename__ = "device_status"
+
+    device_id = Column(String(50), primary_key=True, index=True)
+    last_update = Column(BigInteger, nullable=False)             # Server Unix timestamp of last contact
+    board_uptime_s = Column(BigInteger, nullable=False)          # Latest `ts` reported by board
+    device_ok = Column(Boolean, nullable=False, default=True)
+    reboot_count = Column(Integer, nullable=False, default=0)
 
 
 def get_db():
@@ -91,7 +101,6 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 def verify_api_key(request_key: Optional[str] = Security(api_key_header)):
     """
     Validates X-API-Key header against BABYMON_API_KEY env variable.
-    If BABYMON_API_KEY is set in the environment, requests must provide it.
     """
     expected_key = os.getenv("BABYMON_API_KEY")
     if expected_key and request_key != expected_key:
@@ -107,7 +116,7 @@ def verify_api_key(request_key: Optional[str] = Security(api_key_header)):
 # =====================================================================
 class ReadingPayload(BaseModel):
     """Exact payload sent by RT-Spark board every 5 seconds (interfaces.md)"""
-    ts: int = Field(..., description="Unix timestamp from device")
+    ts: int = Field(..., description="Board uptime or timestamp from device")
     temp_c: float = Field(..., description="Ambient temperature in Celsius (AHT10)")
     humidity: float = Field(..., description="Relative humidity % (AHT10)")
     light: int = Field(..., description="Ambient light value (AP3216C)")
@@ -143,6 +152,15 @@ class EventResponse(BaseModel):
     ack_ts: Optional[int] = None
 
 
+class DeviceStatusResponse(BaseModel):
+    device_id: str
+    online: bool
+    device_ok: bool
+    last_update: int
+    board_uptime_s: int
+    reboot_count: int
+
+
 class SettingsResponse(BaseModel):
     temp_min_c: float
     temp_max_c: float
@@ -153,7 +171,6 @@ class SettingsResponse(BaseModel):
 
 
 class AudioWindowPayload(BaseModel):
-    """Optional inference payload if Role B chooses backend inference"""
     ts: int
     sample_rate: int = 16000
     features: List[float]
@@ -164,7 +181,7 @@ class AudioWindowPayload(BaseModel):
 # =====================================================================
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Automatically creates the `readings` and `events` tables in XAMPP MySQL on startup
+    # Automatically creates `readings`, `events`, and `device_status` tables in MySQL
     Base.metadata.create_all(bind=engine)
     yield
 
@@ -172,14 +189,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Smart Baby Monitor Backend API",
     description="BCA182 Project 1 - Role C Connectivity & Backend Service",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
 
 @app.exception_handler(HTTPException)
 async def custom_http_exception_handler(request: Request, exc: HTTPException):
-    """Standardizes all HTTPExceptions to {"error": "message"} per interfaces.md"""
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": str(exc.detail)},
@@ -188,7 +204,6 @@ async def custom_http_exception_handler(request: Request, exc: HTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    """Standardizes Pydantic 422 validation errors to {"error": "message"}"""
     errors = "; ".join([f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()])
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
@@ -198,7 +213,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    """Catch-all handler so the mobile app never receives raw HTML 500 traces"""
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"error": "Internal server error occurred"},
@@ -206,14 +220,14 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 
 # =====================================================================
-# HELPER: EVENT GENERATION WITH DEBOUNCING
+# HELPER: EVENT GENERATION WITH SERVER-TIME DEBOUNCING
 # =====================================================================
 def evaluate_and_record_events(
-    db: Session, device_id: str, payload: ReadingPayload
+    db: Session, device_id: str, payload: ReadingPayload, received_at: int
 ) -> List[EventModel]:
     """
-    Checks sensor readings against thresholds and logs events with debouncing
-    so repeated 5-second payloads do not flood caregiver alerts.
+    Evaluates sensor readings against thresholds and debounces using the
+    server's `received_at` timestamp (since board `ts` is uptime that resets on reboot).
     """
     potential_events = []
 
@@ -264,7 +278,7 @@ def evaluate_and_record_events(
             .filter(
                 EventModel.device_id == device_id,
                 EventModel.event_type == event_type,
-                EventModel.ts >= (payload.ts - debounce_window),
+                EventModel.ts >= (received_at - debounce_window),
             )
             .order_by(desc(EventModel.ts))
             .first()
@@ -273,7 +287,7 @@ def evaluate_and_record_events(
         if not recent_event:
             new_event = EventModel(
                 device_id=device_id,
-                ts=payload.ts,
+                ts=received_at,
                 event_type=event_type,
                 severity=severity,
                 message=message,
@@ -283,6 +297,32 @@ def evaluate_and_record_events(
             created_events.append(new_event)
 
     return created_events
+
+
+def update_device_status_record(
+    db: Session, device_id: str, payload: ReadingPayload, received_at: int
+):
+    """Tracks device health, last_update, and detects board reboots when uptime resets."""
+    status_row = (
+        db.query(DeviceStatusModel)
+        .filter(DeviceStatusModel.device_id == device_id)
+        .first()
+    )
+    if not status_row:
+        status_row = DeviceStatusModel(
+            device_id=device_id,
+            last_update=received_at,
+            board_uptime_s=payload.ts,
+            device_ok=payload.device_ok,
+            reboot_count=0,
+        )
+        db.add(status_row)
+    else:
+        if payload.ts < status_row.board_uptime_s:
+            status_row.reboot_count += 1
+        status_row.last_update = received_at
+        status_row.board_uptime_s = payload.ts
+        status_row.device_ok = payload.device_ok
 
 
 # =====================================================================
@@ -300,7 +340,6 @@ def ingest_device_reading(
 ):
     """
     Ingests telemetry sent every 5 seconds from RT-Spark board.
-    Matches topic/endpoint `babymon/device1/readings` in interfaces.md.
     """
     now_ts = int(time.time())
 
@@ -318,28 +357,27 @@ def ingest_device_reading(
     )
     db.add(reading)
 
-    new_events = evaluate_and_record_events(db, device_id, payload)
+    update_device_status_record(db, device_id, payload, now_ts)
+    new_events = evaluate_and_record_events(db, device_id, payload, now_ts)
+
     db.commit()
     db.refresh(reading)
 
     return {
         "status": "ok",
         "reading_id": reading.id,
+        "received_at": now_ts,
         "events_triggered": [e.event_type for e in new_events],
     }
 
 
 @app.post("/readings", status_code=status.HTTP_201_CREATED, dependencies=[Depends(verify_api_key)])
 def ingest_default_device_reading(payload: ReadingPayload, db: Session = Depends(get_db)):
-    """Convenience alias for POST /babymon/device1/readings"""
     return ingest_device_reading(device_id="device1", payload=payload, db=db)
 
 
 @app.post("/audio/infer", dependencies=[Depends(verify_api_key)])
 def infer_audio_window(payload: AudioWindowPayload):
-    """
-    Optional Backend Audio Inference Endpoint (if Role B offloads classification to server).
-    """
     if not payload.features:
         raise HTTPException(status_code=400, detail="Audio feature vector cannot be empty")
 
@@ -364,12 +402,13 @@ def infer_audio_window(payload: AudioWindowPayload):
 )
 def get_latest_reading(device_id: str = "device1", db: Session = Depends(get_db)):
     """
-    GET /readings/latest -> Returns latest sensor values and last_update timestamp.
+    GET /readings/latest -> Returns latest sensor values and server last_update timestamp.
+    Orders by `received_at` (server clock) so board uptime resets never return old rows.
     """
     latest = (
         db.query(ReadingModel)
         .filter(ReadingModel.device_id == device_id)
-        .order_by(desc(ReadingModel.ts), desc(ReadingModel.id))
+        .order_by(desc(ReadingModel.received_at), desc(ReadingModel.id))
         .first()
     )
 
@@ -392,6 +431,7 @@ def get_latest_reading(device_id: str = "device1", db: Session = Depends(get_db)
         device_ok=latest.device_ok,
     )
 
+
 @app.get(
     "/readings/history",
     response_model=List[LatestReadingResponse],
@@ -408,7 +448,7 @@ def get_readings_history(
     rows = (
         db.query(ReadingModel)
         .filter(ReadingModel.device_id == device_id)
-        .order_by(desc(ReadingModel.ts), desc(ReadingModel.id))
+        .order_by(desc(ReadingModel.received_at), desc(ReadingModel.id))
         .limit(limit)
         .all()
     )
@@ -427,6 +467,40 @@ def get_readings_history(
         )
         for r in rows
     ]
+
+
+@app.get(
+    "/device/status",
+    response_model=DeviceStatusResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+def get_device_status(device_id: str = "device1", db: Session = Depends(get_db)):
+    """
+    GET /device/status -> Returns persisted device health, online/stale state, and reboot count.
+    """
+    status_row = (
+        db.query(DeviceStatusModel)
+        .filter(DeviceStatusModel.device_id == device_id)
+        .first()
+    )
+    if not status_row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No device status found",
+        )
+
+    now_ts = int(time.time())
+    is_online = (now_ts - status_row.last_update) <= STALE_TIMEOUT_SECONDS
+
+    return DeviceStatusResponse(
+        device_id=status_row.device_id,
+        online=is_online,
+        device_ok=status_row.device_ok,
+        last_update=status_row.last_update,
+        board_uptime_s=status_row.board_uptime_s,
+        reboot_count=status_row.reboot_count,
+    )
+
 
 @app.get(
     "/events",
@@ -451,6 +525,23 @@ def get_events(
 
     events = query.order_by(desc(EventModel.ts), desc(EventModel.id)).limit(limit).all()
     return events
+
+
+@app.get(
+    "/notifications/pending",
+    response_model=List[EventResponse],
+    dependencies=[Depends(verify_api_key)],
+)
+def get_pending_notifications(db: Session = Depends(get_db)):
+    """
+    GET /notifications/pending -> Returns unacknowledged events for caregiver push/local alerts.
+    """
+    return (
+        db.query(EventModel)
+        .filter(EventModel.acknowledged.is_(False))
+        .order_by(desc(EventModel.ts), desc(EventModel.id))
+        .all()
+    )
 
 
 @app.post(
