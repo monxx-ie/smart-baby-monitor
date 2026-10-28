@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "es8388.h"
+#include "ccm.h"
 #include "log.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -26,11 +27,13 @@ static volatile uint32_t isr_count;
 
 /* ---------- recording for the ML team ----------
  * 2 s of the left channel (16 kHz, 16-bit mono) are copied into the 64 KB
- * core-coupled RAM (0x10000000, CPU only, not used by anything else), then sent
+ * core-coupled RAM (0x10000000, CPU only, shared with the TLS memory through
+ * ccm_take/ccm_give, so uploads pause while a recording is being sent), then sent
  * over the serial port as text lines "AUD <offset> <hex>". tools/record_wav.py
  * turns them into a .wav file. */
 #define REC_SAMPLES     32000
-#define REC_BASE        ((int16_t *)0x10000000UL)
+static int16_t *rec_buf;                         /* CCM RAM while a recording is running */
+#define REC_BASE        rec_buf
 static volatile uint8_t rec_request;
 static uint32_t rec_pos;                         /* samples captured, 0 = idle */
 static uint8_t rec_active;
@@ -244,9 +247,14 @@ static void audio_task(void *arg)
         analyse(blk);
         if (rec_request && !rec_active) {
             rec_request = 0;
-            rec_active = 1;
-            rec_pos = 0;
-            log_printf("REC: recording 2 s now, make the sound\r\n");
+            rec_buf = (int16_t *)ccm_take(4000);       /* may wait for an upload to finish */
+            if (rec_buf == NULL) {
+                log_printf("REC: memory busy, press again\r\n");
+            } else {
+                rec_active = 1;
+                rec_pos = 0;
+                log_printf("REC: recording 2 s now, make the sound\r\n");
+            }
         }
         if (rec_active) {
             for (int i = 0; i < HALF_FRAMES && rec_pos < REC_SAMPLES; i++) {
@@ -256,6 +264,8 @@ static void audio_task(void *arg)
                 rec_active = 0;
                 log_printf("REC: done, sending (about 13 s), do not press reset\r\n");
                 rec_dump();
+                ccm_give();
+                rec_buf = NULL;
                 while (xQueueReceive(blk_q, &half, 0) == pdTRUE) {   /* drop blocks missed meanwhile */
                 }
                 continue;
@@ -293,7 +303,6 @@ int audio_init(void)
     if (blk_q == NULL) {
         return -4;
     }
-    __HAL_RCC_CCMDATARAMEN_CLK_ENABLE();
     gpio_init();
     int rc = clocks_init();
     if (rc != 0) {

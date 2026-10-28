@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <errno.h>
 #include "stm32f4xx_hal.h"
+#include "ccm.h"
+#include "tls_client.h"
+#include "tls_pin.h"
 
 #include "lwip/tcpip.h"
 #include "lwip/netif.h"
@@ -157,6 +160,10 @@ static void http_test(const char *host)
 #ifndef SERVER_PATH
 #define SERVER_PATH "/babymon/device1/readings"
 #endif
+#ifndef SERVER_TLS
+#define SERVER_TLS 0             /* 1 = HTTPS (set in secrets.h) */
+#endif
+
 #ifndef POST_PERIOD_MS
 #define POST_PERIOD_MS 5000      /* backend marks the device offline after 15 s */
 #endif
@@ -199,8 +206,33 @@ static int build_json(char *out, size_t n, const status_t *st)
 #define DBG(...) ((void)0)
 #endif
 
+static uint32_t tls_ms;                          /* time of the last TLS handshake */
+
+static uint32_t io_sent, io_rcvd;                /* bytes of the current TLS connection */
+static int io_last_recv;
+
+static int io_send(void *ctx, const unsigned char *buf, size_t len)
+{
+    int n = lwip_send(*(int *)ctx, buf, len, 0);
+    if (n > 0) {
+        io_sent += (uint32_t)n;
+    }
+    return n;
+}
+
+static int io_recv(void *ctx, unsigned char *buf, size_t len)
+{
+    int n = lwip_recv(*(int *)ctx, buf, len, 0);  /* 8 s receive timeout set on the socket */
+    io_last_recv = n;
+    if (n > 0) {
+        io_rcvd += (uint32_t)n;
+    }
+    return n;
+}
+
 /* One POST. Returns the HTTP status code (200..599) or a negative error:
- * -1 DNS, -2 socket, -3 connect, -4 send, -5 no answer, -6 bad answer. */
+ * -1 DNS, -2 socket, -3 connect, -4 send, -5 no answer, -6 bad answer,
+ * -8 TLS handshake failed (wrong certificate or no answer), -9 TLS memory busy. */
 static int http_post(const char *body, int body_len)
 {
     struct addrinfo hints;
@@ -252,20 +284,54 @@ static int http_post(const char *body, int body_len)
     if (!connected) {
         rc = -3;
     } else {
-        DBG("[post] send\r\n");
         char head[256];
         int hn = snprintf(head, sizeof(head),
                           "POST %s HTTP/1.1\r\nHost: %s:%d\r\nContent-Type: application/json\r\n"
                           "X-API-Key: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n",
                           SERVER_PATH, SERVER_HOST, SERVER_PORT, SERVER_API_KEY, body_len);
-        if (hn <= 0 || hn >= (int)sizeof(head) ||
-            lwip_send(s, head, (size_t)hn, 0) != hn ||
-            lwip_send(s, body, (size_t)body_len, 0) != body_len) {
+        char line[32];
+        int got = 0;
+        if (hn <= 0 || hn >= (int)sizeof(head)) {
+            rc = -4;
+        }
+#if SERVER_TLS
+        else {
+            /* the TLS memory lives in the core-coupled RAM, shared with the audio recording */
+            void *arena = ccm_take(1500);
+            if (arena == NULL) {
+                rc = -9;                          /* busy (recording being sent), not a network fault */
+            } else {
+                int t0 = (int)HAL_GetTick();
+                io_sent = io_rcvd = 0;
+                io_last_recv = 0;
+                int trc = tls_open(arena, CCM_SIZE, &s, io_send, io_recv, TLS_PINNED_CERT,
+                                   TLS_PINNED_CERT_LEN);
+                tls_ms = (uint32_t)((int)HAL_GetTick() - t0);
+                if (trc != 0) {
+                    log_printf("TLS fail -0x%X step %d tx %lu rx %lu last %d errno %d %lu ms\r\n", (unsigned)-trc,
+                               tls_fail_state(), (unsigned long)io_sent, (unsigned long)io_rcvd,
+                               io_last_recv, errno, (unsigned long)tls_ms);
+                    rc = -8;
+                } else if (tls_write((const unsigned char *)head, (size_t)hn) != 0 ||
+                           tls_write((const unsigned char *)body, (size_t)body_len) != 0) {
+                    rc = -4;
+                } else {
+                    got = tls_read((unsigned char *)line, sizeof(line) - 1);
+                    rc = 0;
+                }
+                tls_close();
+                ccm_give();
+            }
+        }
+#else
+        else if (lwip_send(s, head, (size_t)hn, 0) != hn || lwip_send(s, body, (size_t)body_len, 0) != body_len) {
             rc = -4;
         } else {
-            char line[32];
-            DBG("[post] recv\r\n");
-            int got = lwip_recv(s, line, sizeof(line) - 1, 0);
+            got = lwip_recv(s, line, sizeof(line) - 1, 0);
+            rc = 0;
+        }
+#endif
+        if (rc == 0) {
             if (got <= 0) {
                 rc = -5;
             } else {
@@ -339,7 +405,9 @@ static void upload_loop(void)
         if (st.update_tick != 0) {              /* wait for the first sensor update */
             int n = build_json(body, sizeof(body), &st);
             int rc = (n > 0 && n < (int)sizeof(body)) ? http_post(body, n) : -7;
-            if (rc >= 200 && rc < 300) {
+            if (rc == -9) {
+                /* TLS memory busy: an audio recording is being sent. Skip this round. */
+            } else if (rc >= 200 && rc < 300) {
                 ok++;
                 seq++;
                 streak = 0;
@@ -350,9 +418,12 @@ static void upload_loop(void)
                            (unsigned long)fail);
             }
             if (rc >= 200 && rc < 300 && (ok % 6) == 1) {
-                log_printf("POST ok (%d) seq %lu, ok %lu fail %lu, stack min %u\r\n", rc,
-                           (unsigned long)(seq - 1), (unsigned long)ok, (unsigned long)fail,
-                           (unsigned)uxTaskGetStackHighWaterMark(NULL));
+                size_t tp, tc;
+                tls_arena_stats(&tp, &tc);
+                log_printf("POST ok (%d) seq %lu, ok %lu fail %lu, stack min %u, tls %lu ms, tls mem %u\r\n",
+                           rc, (unsigned long)(seq - 1), (unsigned long)ok, (unsigned long)fail,
+                           (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned long)tls_ms,
+                           (unsigned)tp);
             }
         }
         /* Pace from the END of the last attempt. vTaskDelayUntil would try to
@@ -425,8 +496,8 @@ static void net_task(void *arg)
     log_printf("free heap %u\r\n", (unsigned)xPortGetFreeHeapSize());
 
 #ifdef SERVER_HOST
-    log_printf("Uploading readings to %s:%d%s every %d ms\r\n", SERVER_HOST, SERVER_PORT, SERVER_PATH,
-               POST_PERIOD_MS);
+    log_printf("Uploading readings to %s://%s:%d%s every %d ms\r\n", SERVER_TLS ? "https" : "http",
+               SERVER_HOST, SERVER_PORT, SERVER_PATH, POST_PERIOD_MS);
     upload_loop();                              /* never returns */
 #else
     http_test("example.com");
@@ -439,5 +510,5 @@ static void net_task(void *arg)
 
 void net_start(void)
 {
-    xTaskCreate(net_task, "net", 1536, NULL, 2, NULL);
+    xTaskCreate(net_task, "net", 3072, NULL, 2, NULL);   /* TLS handshake needs a deep stack */
 }

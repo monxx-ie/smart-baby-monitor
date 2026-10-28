@@ -14,7 +14,8 @@
 /* Backend (ask the backend owner). Leave SERVER_HOST out to skip uploading.
  * The API key is a secret: never commit the real one. */
 #define SERVER_HOST     "192.168.1.34"
-#define SERVER_PORT     8000
+#define SERVER_PORT     8443        /* 8000 for plain HTTP */
+#define SERVER_TLS      1           /* 1 = HTTPS (certificate pinned in tls_pin.h), 0 = plain HTTP */
 #define SERVER_PATH     "/babymon/device1/readings"
 #define SERVER_API_KEY  "put-the-key-here"
 
