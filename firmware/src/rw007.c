@@ -421,7 +421,10 @@ int rw007_command(uint32_t cmd, const void *in, uint32_t len,
     if (cmd >= RW007_CMD_MAX || len > SPI_MAX_DATA_LEN - 8u) {
         return RW007_ERR_ARG;
     }
-    xSemaphoreTake(lock, portMAX_DELAY);
+    if (xSemaphoreTake(lock, pdMS_TO_TICKS(2000)) != pdTRUE) {
+        log_printf("RW007 cmd %lu: module lock busy for 2 s\r\n", (unsigned long)cmd);
+        xSemaphoreTake(lock, portMAX_DELAY);
+    }
 
     /* build the command packet: [len][type=CMD][cmd][len][value...] */
     tx_pkt.data_type = DT_CMD;
@@ -642,6 +645,10 @@ static void pump_task(void *arg)
             }
         }
         xSemaphoreGive(lock);
+        /* Let lower-priority tasks (the connection manager sending a command)
+         * take the lock. Without this pause this task can give the lock back
+         * and re-take it before they ever get the CPU, so they wait forever. */
+        vTaskDelay(pdMS_TO_TICKS(5));
     }
 }
 
