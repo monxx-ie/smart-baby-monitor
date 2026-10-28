@@ -8,6 +8,7 @@ from fastapi import FastAPI, Depends, HTTPException, Request, Security, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import APIKeyHeader
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, ConfigDict
 from sqlalchemy import create_engine, Column, Integer, Float, Boolean, String, BigInteger, desc
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
@@ -194,8 +195,8 @@ app = FastAPI(
 )
 
 
-@app.exception_handler(HTTPException)
-async def custom_http_exception_handler(request: Request, exc: HTTPException):
+@app.exception_handler(StarletteHTTPException)
+async def custom_http_exception_handler(request: Request, exc: StarletteHTTPException):
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": str(exc.detail)},
