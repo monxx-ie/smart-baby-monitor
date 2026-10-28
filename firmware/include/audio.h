@@ -24,4 +24,8 @@ typedef struct {
 
 void audio_get_level(audio_level_t *out);
 
+/* Ask for a 2 s recording (16 kHz, 16-bit mono). It is captured into CCM RAM and
+ * then sent on the serial port as "AUD" lines; tools/record_wav.py saves a .wav. */
+void audio_record_request(void);
+
 #endif

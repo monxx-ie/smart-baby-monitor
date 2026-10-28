@@ -24,6 +24,43 @@ static volatile uint32_t isr_overruns;
 static audio_level_t level;
 static volatile uint32_t isr_count;
 
+/* ---------- recording for the ML team ----------
+ * 2 s of the left channel (16 kHz, 16-bit mono) are copied into the 64 KB
+ * core-coupled RAM (0x10000000, CPU only, not used by anything else), then sent
+ * over the serial port as text lines "AUD <offset> <hex>". tools/record_wav.py
+ * turns them into a .wav file. */
+#define REC_SAMPLES     32000
+#define REC_BASE        ((int16_t *)0x10000000UL)
+static volatile uint8_t rec_request;
+static uint32_t rec_pos;                         /* samples captured, 0 = idle */
+static uint8_t rec_active;
+
+void audio_record_request(void)
+{
+    rec_request = 1;
+}
+
+static void rec_dump(void)
+{
+    const uint8_t *b = (const uint8_t *)REC_BASE;
+    const uint32_t total = REC_SAMPLES * 2U;
+    uint32_t sum = 0;
+    static const char hx[] = "0123456789ABCDEF";
+    log_printf("REC begin rate 16000 bits 16 channels 1 bytes %lu\r\n", (unsigned long)total);
+    for (uint32_t off = 0; off < total; off += 32) {
+        char hex[65];
+        for (uint32_t i = 0; i < 32; i++) {
+            uint8_t v = b[off + i];
+            sum += v;
+            hex[2 * i]     = hx[v >> 4];
+            hex[2 * i + 1] = hx[v & 15];
+        }
+        hex[64] = '\0';
+        log_printf("AUD %04lX %s\r\n", (unsigned long)off, hex);
+    }
+    log_printf("REC end sum %lu\r\n", (unsigned long)sum);
+}
+
 /* ---------- DMA interrupt ---------- */
 void DMA1_Stream2_IRQHandler(void)
 {
@@ -205,6 +242,25 @@ static void audio_task(void *arg)
         }
         const int16_t *blk = &rx_buf[(half ? HALF_FRAMES : 0) * 2];
         analyse(blk);
+        if (rec_request && !rec_active) {
+            rec_request = 0;
+            rec_active = 1;
+            rec_pos = 0;
+            log_printf("REC: recording 2 s now, make the sound\r\n");
+        }
+        if (rec_active) {
+            for (int i = 0; i < HALF_FRAMES && rec_pos < REC_SAMPLES; i++) {
+                REC_BASE[rec_pos++] = blk[2 * i];
+            }
+            if (rec_pos >= REC_SAMPLES) {
+                rec_active = 0;
+                log_printf("REC: done, sending (about 13 s), do not press reset\r\n");
+                rec_dump();
+                while (xQueueReceive(blk_q, &half, 0) == pdTRUE) {   /* drop blocks missed meanwhile */
+                }
+                continue;
+            }
+        }
         audio_level_t l;
         audio_get_level(&l);
         if (l.rms > wmax_rms) {
@@ -237,6 +293,7 @@ int audio_init(void)
     if (blk_q == NULL) {
         return -4;
     }
+    __HAL_RCC_CCMDATARAMEN_CLK_ENABLE();
     gpio_init();
     int rc = clocks_init();
     if (rc != 0) {
@@ -254,7 +311,7 @@ int audio_init(void)
         log_printf("MIC: DMA start failed (%d)\r\n", rc2);
         return rc2;
     }
-    if (xTaskCreate(audio_task, "audio", 512, NULL, 2, NULL) != pdPASS) {
+    if (xTaskCreate(audio_task, "audio", 640, NULL, 2, NULL) != pdPASS) {
         return -5;
     }
     log_printf("MIC: started, 16 kHz\r\n");

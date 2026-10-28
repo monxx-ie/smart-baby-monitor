@@ -1,4 +1,5 @@
 #include "alert.h"
+#include "audio.h"
 #include "log.h"
 #include "watchdog.h"
 #include "stm32f4xx_hal.h"
@@ -109,6 +110,8 @@ static void UiTask(void *arg)
                             alert_ack();
                         } else if (i == 2) {
                             wdg_test_request_hang();   /* watchdog demo */
+                        } else if (i == 3) {
+                            audio_record_request();    /* 2 s recording for the ML team */
                         }
                     }
                 }
