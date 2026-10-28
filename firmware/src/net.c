@@ -156,11 +156,8 @@ static void http_test(const char *host)
 #ifndef SERVER_PATH
 #define SERVER_PATH "/babymon/device1/readings"
 #endif
-#ifndef DEVICE_ID
-#define DEVICE_ID "device1"
-#endif
 #ifndef POST_PERIOD_MS
-#define POST_PERIOD_MS 10000
+#define POST_PERIOD_MS 5000      /* backend marks the device offline after 15 s */
 #endif
 
 /* value*100 -> "-12.34" (JSON number, no float printf needed) */
@@ -171,26 +168,25 @@ static void fmt100(char *out, size_t n, int32_t v)
              (unsigned long)(a % 100));
 }
 
-/* Build the JSON body. A sensor that failed its last read is sent as null,
- * never as a made-up value. */
-static int build_json(char *out, size_t n, uint32_t seq, const status_t *st)
+/* Build the JSON body in the backend's format (backend/main.py ReadingPayload):
+ *   ts (board uptime, s), temp_c, humidity, light (lux), proximity, motion,
+ *   cry, device_ok.
+ * The backend needs a number in every field, so a sensor that failed its last
+ * read is sent as 0 AND device_ok is false: the fault is reported, never
+ * hidden. cry is false until the microphone classifier exists. */
+static int build_json(char *out, size_t n, const status_t *st)
 {
-    char t[16] = "null", h[16] = "null", l[16] = "null", ps[8] = "null";
-    if (st->aht_ok) {
-        fmt100(t, sizeof(t), st->t100);
-        fmt100(h, sizeof(h), st->h100);
-    }
-    if (st->als_ok) {
-        fmt100(l, sizeof(l), (int32_t)st->lux100);
-        snprintf(ps, sizeof(ps), "%u", (unsigned)st->ps);
-    }
+    char t[16], h[16];
+    fmt100(t, sizeof(t), st->aht_ok ? st->t100 : 0);
+    fmt100(h, sizeof(h), st->aht_ok ? st->h100 : 0);
+    int device_ok = st->aht_ok && st->als_ok && st->imu_ok;
     return snprintf(out, n,
-                    "{\"device_id\":\"%s\",\"seq\":%lu,\"uptime_ms\":%lu,"
-                    "\"temperature_c\":%s,\"humidity_pct\":%s,\"lux\":%s,"
-                    "\"proximity\":%s,\"motion\":%s,\"alert\":\"%s\"}",
-                    DEVICE_ID, (unsigned long)seq,
-                    (unsigned long)((uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS), t, h, l, ps,
-                    st->imu_ok ? (st->motion ? "true" : "false") : "null", alert_reason());
+                    "{\"ts\":%lu,\"temp_c\":%s,\"humidity\":%s,\"light\":%lu,\"proximity\":%u,"
+                    "\"motion\":%s,\"cry\":false,\"device_ok\":%s}",
+                    (unsigned long)((uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS / 1000u), t, h,
+                    (unsigned long)(st->als_ok ? st->lux100 / 100u : 0u),
+                    (unsigned)(st->als_ok ? st->ps : 0u),
+                    (st->imu_ok && st->motion) ? "true" : "false", device_ok ? "true" : "false");
 }
 
 /* One POST. Returns the HTTP status code (200..599) or a negative error:
@@ -258,7 +254,7 @@ static void upload_loop(void)
         status_t st;
         status_get(&st);
         if (st.update_tick != 0) {              /* wait for the first sensor update */
-            int n = build_json(body, sizeof(body), seq, &st);
+            int n = build_json(body, sizeof(body), &st);
             int rc = (n > 0 && n < (int)sizeof(body)) ? http_post(body, n) : -7;
             if (rc >= 200 && rc < 300) {
                 ok++;
@@ -274,7 +270,13 @@ static void upload_loop(void)
                            (unsigned)uxTaskGetStackHighWaterMark(NULL));
             }
         }
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(POST_PERIOD_MS));
+        /* Pace from the END of the last attempt. vTaskDelayUntil would try to
+         * catch up after a slow POST and send a burst of duplicate readings. */
+        TickType_t used = xTaskGetTickCount() - last;
+        if (used < pdMS_TO_TICKS(POST_PERIOD_MS)) {
+            vTaskDelay(pdMS_TO_TICKS(POST_PERIOD_MS) - used);
+        }
+        last = xTaskGetTickCount();
     }
 }
 #endif /* SERVER_HOST */
