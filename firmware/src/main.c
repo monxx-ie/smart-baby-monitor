@@ -12,6 +12,7 @@
 #include "watchdog.h"
 #include "monitor.h"
 #include "net.h"
+#include "audio.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -169,6 +170,10 @@ static void SensorTask(void *arg)
         log_printf("ICM20608 init error %d (WHO_AM_I 0x%02X)\r\n", rc, icm20608_last_id());
     } else {
         log_printf("ICM20608 ok (WHO_AM_I 0x%02X)\r\n", icm20608_last_id());
+    }
+    rc = audio_init();                     /* microphone: shares I2C bus A, so it starts here */
+    if (rc != 0) {
+        log_printf("audio init error %d\r\n", rc);
     }
     status_t st = {0};
     monitor_t mon;
