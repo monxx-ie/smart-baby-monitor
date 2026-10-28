@@ -7,6 +7,7 @@
 #include "task.h"
 #include <string.h>
 #include <stdio.h>
+#include <errno.h>
 #include "stm32f4xx_hal.h"
 
 #include "lwip/tcpip.h"
@@ -189,6 +190,15 @@ static int build_json(char *out, size_t n, const status_t *st)
                     (st->imu_ok && st->motion) ? "true" : "false", device_ok ? "true" : "false");
 }
 
+#ifndef NET_DEBUG
+#define NET_DEBUG 0          /* 1 = step markers in the log (used while testing the upload code) */
+#endif
+#if NET_DEBUG
+#define DBG(...) log_printf(__VA_ARGS__)
+#else
+#define DBG(...) ((void)0)
+#endif
+
 /* One POST. Returns the HTTP status code (200..599) or a negative error:
  * -1 DNS, -2 socket, -3 connect, -4 send, -5 no answer, -6 bad answer. */
 static int http_post(const char *body, int body_len)
@@ -200,6 +210,7 @@ static int http_post(const char *body, int body_len)
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
+    DBG("[post] dns\r\n");
     if (lwip_getaddrinfo(SERVER_HOST, port, &hints, &res) != 0 || res == NULL) {
         return -1;
     }
@@ -212,9 +223,36 @@ static int http_post(const char *body, int body_len)
     lwip_setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     lwip_setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     int rc;
-    if (lwip_connect(s, res->ai_addr, res->ai_addrlen) != 0) {
+    /* Connect with a 5 s limit. A plain blocking connect keeps retrying the
+     * SYN for about two minutes when the network is gone, which would freeze
+     * the upload loop and its Wi-Fi recovery. */
+    int connected = 0;
+    DBG("[post] connect\r\n");
+    unsigned long nb = 1;
+    lwip_ioctl(s, FIONBIO, &nb);
+    if (lwip_connect(s, res->ai_addr, res->ai_addrlen) == 0) {
+        connected = 1;
+    } else if (errno == EINPROGRESS) {
+        fd_set wset;
+        FD_ZERO(&wset);
+        FD_SET(s, &wset);
+        struct timeval ct = { 5, 0 };
+        DBG("[post] select\r\n");
+        if (lwip_select(s + 1, NULL, &wset, NULL, &ct) > 0) {
+            int err = 0;
+            socklen_t el = sizeof(err);
+            if (lwip_getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &el) == 0 && err == 0) {
+                connected = 1;
+            }
+        }
+    }
+    nb = 0;
+    lwip_ioctl(s, FIONBIO, &nb);
+    DBG("[post] connected=%d\r\n", connected);
+    if (!connected) {
         rc = -3;
     } else {
+        DBG("[post] send\r\n");
         char head[256];
         int hn = snprintf(head, sizeof(head),
                           "POST %s HTTP/1.1\r\nHost: %s:%d\r\nContent-Type: application/json\r\n"
@@ -226,6 +264,7 @@ static int http_post(const char *body, int body_len)
             rc = -4;
         } else {
             char line[32];
+            DBG("[post] recv\r\n");
             int got = lwip_recv(s, line, sizeof(line) - 1, 0);
             if (got <= 0) {
                 rc = -5;
@@ -240,27 +279,73 @@ static int http_post(const char *body, int body_len)
             }
         }
     }
+    DBG("[post] close rc=%d\r\n", rc);
     lwip_close(s);
     lwip_freeaddrinfo(res);
+    DBG("[post] done\r\n");
     return rc;
+}
+
+/* Wi-Fi lost or the server is unreachable for too long: leave the network
+ * interface down, join the access point again, then let DHCP confirm or renew
+ * the address (link down/up makes lwIP restart DHCP). */
+static void wifi_recover(void)
+{
+    ip_ready = 0;
+    log_printf("Wi-Fi: lost or server unreachable, rejoining\r\n");
+    DBG("[rec] link down\r\n");
+    netifapi_netif_set_link_down(&nif);
+    DBG("[rec] join\r\n");
+    int rc = rw007_wifi_join(WIFI_SSID, WIFI_PASSWORD, 20000);
+    DBG("[rec] join rc %d\r\n", rc);
+    ev_connect = 0;
+    ev_disconnect = 0;                           /* events caused by this join */
+    if (rc != 0) {
+        log_printf("Wi-Fi: rejoin failed (%d), will retry\r\n", rc);
+        return;
+    }
+    DBG("[rec] link up\r\n");
+    netifapi_netif_set_link_up(&nif);
+    DBG("[rec] waiting for DHCP\r\n");
+    for (int i = 0; i < 100 && !dhcp_supplied_address(&nif); i++) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    if (!dhcp_supplied_address(&nif)) {
+        log_printf("Wi-Fi: joined but no DHCP address yet\r\n");
+        return;
+    }
+    ip_ready = 1;
+    log_printf("Wi-Fi: back online\r\n");
+    log_ip();
 }
 
 static void upload_loop(void)
 {
-    uint32_t seq = 0, ok = 0, fail = 0;
+    uint32_t seq = 0, ok = 0, fail = 0, streak = 0;
     char body[256];
     TickType_t last = xTaskGetTickCount();
+    log_printf("upload loop: build %s %s, connect timeout 5 s, recovery on\r\n", __DATE__, __TIME__);
+    ev_connect = 0;
+    ev_disconnect = 0;                           /* ignore events from the first join */
     for (;;) {
         status_t st;
         status_get(&st);
+        if (ev_disconnect || streak >= 6) {      /* link dropped, or 6 failed uploads in a row (about 40 s) */
+            wifi_recover();
+            streak = 0;
+            last = xTaskGetTickCount();
+            continue;
+        }
         if (st.update_tick != 0) {              /* wait for the first sensor update */
             int n = build_json(body, sizeof(body), &st);
             int rc = (n > 0 && n < (int)sizeof(body)) ? http_post(body, n) : -7;
             if (rc >= 200 && rc < 300) {
                 ok++;
                 seq++;
+                streak = 0;
             } else {
                 fail++;
+                streak++;
                 log_printf("POST failed (%d), ok %lu fail %lu\r\n", rc, (unsigned long)ok,
                            (unsigned long)fail);
             }
