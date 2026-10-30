@@ -60,6 +60,7 @@ static void rec_dump(void)
         }
         hex[64] = '\0';
         log_printf("AUD %04lX %s\r\n", (unsigned long)off, hex);
+        vTaskDelay(pdMS_TO_TICKS(2));            /* let the other tasks log too, or the watchdog bites */
     }
     log_printf("REC end sum %lu\r\n", (unsigned long)sum);
 }
@@ -262,7 +263,7 @@ static void audio_task(void *arg)
             }
             if (rec_pos >= REC_SAMPLES) {
                 rec_active = 0;
-                log_printf("REC: done, sending (about 13 s), do not press reset\r\n");
+                log_printf("REC: done, sending (about 20 s), do not press reset\r\n");
                 rec_dump();
                 ccm_give();
                 rec_buf = NULL;
