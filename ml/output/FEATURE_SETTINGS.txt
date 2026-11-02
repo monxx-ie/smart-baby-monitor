@@ -1,0 +1,25 @@
+Baby Cry Detection Feature Settings
+
+Sample rate: 16000 Hz
+Channels: mono
+Audio window: 1 second
+Samples per audio window: 16000
+
+Feature type: log-mel spectrogram
+
+FFT size: 512
+Frame length: 400 samples
+Hop length: 160 samples
+Mel bins: 20
+Minimum frequency: 80 Hz
+Maximum frequency: 7600 Hz
+Window function: Hann
+
+Normalization mean: -33.60234069824219
+Normalization std: 21.08026695251465
+
+Class labels:
+0 = not_cry
+1 = cry
+
+Default decision threshold: 0.5
