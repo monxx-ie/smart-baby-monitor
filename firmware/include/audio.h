@@ -28,4 +28,10 @@ void audio_get_level(audio_level_t *out);
  * then sent on the serial port as "AUD" lines; tools/record_wav.py saves a .wav. */
 void audio_record_request(void);
 
+/* Cry detection (cry.c: log-mel features + int8 CNN from ml/). Every second of audio is
+ * classified; the state is 1 when 2 of the last 3 windows were "cry". At the moment it turns
+ * on, the alert "BABY CRY" is raised. Windows are skipped while any alert is sounding (the
+ * buzzer would be heard as a cry) and for 30 s after the alert is acknowledged. */
+int audio_cry_state(void);
+
 #endif

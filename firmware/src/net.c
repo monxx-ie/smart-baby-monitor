@@ -12,6 +12,7 @@
 #include "ccm.h"
 #include "tls_client.h"
 #include "tls_pin.h"
+#include "audio.h"
 
 #include "lwip/tcpip.h"
 #include "lwip/netif.h"
@@ -181,7 +182,7 @@ static void fmt100(char *out, size_t n, int32_t v)
  *   cry, device_ok.
  * The backend needs a number in every field, so a sensor that failed its last
  * read is sent as 0 AND device_ok is false: the fault is reported, never
- * hidden. cry is false until the microphone classifier exists. */
+ * hidden. cry comes from the on-board classifier (audio_cry_state). */
 static int build_json(char *out, size_t n, const status_t *st)
 {
     char t[16], h[16];
@@ -190,11 +191,12 @@ static int build_json(char *out, size_t n, const status_t *st)
     int device_ok = st->aht_ok && st->als_ok && st->imu_ok;
     return snprintf(out, n,
                     "{\"ts\":%lu,\"temp_c\":%s,\"humidity\":%s,\"light\":%lu,\"proximity\":%u,"
-                    "\"motion\":%s,\"cry\":false,\"device_ok\":%s}",
+                    "\"motion\":%s,\"cry\":%s,\"device_ok\":%s}",
                     (unsigned long)((uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS / 1000u), t, h,
                     (unsigned long)(st->als_ok ? st->lux100 / 100u : 0u),
                     (unsigned)(st->als_ok ? st->ps : 0u),
-                    (st->imu_ok && st->motion) ? "true" : "false", device_ok ? "true" : "false");
+                    (st->imu_ok && st->motion) ? "true" : "false", audio_cry_state() ? "true" : "false",
+                    device_ok ? "true" : "false");
 }
 
 #ifndef NET_DEBUG
@@ -297,14 +299,14 @@ static int http_post(const char *body, int body_len)
 #if SERVER_TLS
         else {
             /* the TLS memory lives in the core-coupled RAM, shared with the audio recording */
-            void *arena = ccm_take(1500);
+            void *arena = ccm_b_take(1500);
             if (arena == NULL) {
                 rc = -9;                          /* busy (recording being sent), not a network fault */
             } else {
                 int t0 = (int)HAL_GetTick();
                 io_sent = io_rcvd = 0;
                 io_last_recv = 0;
-                int trc = tls_open(arena, CCM_SIZE, &s, io_send, io_recv, TLS_PINNED_CERT,
+                int trc = tls_open(arena, CCM_B_SIZE, &s, io_send, io_recv, TLS_PINNED_CERT,
                                    TLS_PINNED_CERT_LEN);
                 tls_ms = (uint32_t)((int)HAL_GetTick() - t0);
                 if (trc != 0) {
@@ -320,7 +322,7 @@ static int http_post(const char *body, int body_len)
                     rc = 0;
                 }
                 tls_close();
-                ccm_give();
+                ccm_b_give();
             }
         }
 #else

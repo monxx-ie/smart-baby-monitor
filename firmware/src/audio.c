@@ -1,6 +1,8 @@
 #include "audio.h"
 #include "es8388.h"
 #include "ccm.h"
+#include "cry.h"
+#include "alert.h"
 #include "log.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -27,13 +29,15 @@ static volatile uint32_t isr_count;
 
 /* ---------- recording for the ML team ----------
  * 2 s of the left channel (16 kHz, 16-bit mono) are copied into the 64 KB
- * core-coupled RAM (0x10000000, CPU only, shared with the TLS memory through
- * ccm_take/ccm_give, so uploads pause while a recording is being sent), then sent
+ * core-coupled RAM (0x10000000, CPU only; region B is shared with the TLS memory through
+ * ccm_b_take/ccm_b_give, so uploads pause while a recording is being sent), then sent
  * over the serial port as text lines "AUD <offset> <hex>". tools/record_wav.py
  * turns them into a .wav file. */
 #define REC_SAMPLES     32000
 static int16_t *rec_buf;                         /* CCM RAM while a recording is running */
 #define REC_BASE        rec_buf
+static volatile uint8_t cry_state;               /* see "cry detection" below */
+static uint32_t cry_fill;                        /* samples of the current 1 s window */
 static volatile uint8_t rec_request;
 static uint32_t rec_pos;                         /* samples captured, 0 = idle */
 static uint8_t rec_active;
@@ -63,6 +67,70 @@ static void rec_dump(void)
         vTaskDelay(pdMS_TO_TICKS(2));            /* let the other tasks log too, or the watchdog bites */
     }
     log_printf("REC end sum %lu\r\n", (unsigned long)sum);
+}
+
+/* ---------- cry detection ----------
+ * The window buffer and all working memory of cry.c live in CCM region A (40 KB). */
+#define CRY_THRESHOLD     0.50f
+#define CRY_VOTES_NEEDED  2                      /* of the last 3 windows */
+#define CRY_COOLDOWN_MS   30000
+static uint8_t cry_hist;                         /* bit 0 = newest window */
+static uint8_t cry_we_raised;
+static TickType_t cry_pause_until;
+
+int audio_cry_state(void)
+{
+    return cry_state;
+}
+
+static void cry_step(const int16_t *blk)
+{
+    TickType_t now = xTaskGetTickCount();
+    if (cry_we_raised && !alert_is_active()) {   /* the caregiver acknowledged our alert */
+        cry_we_raised = 0;
+        cry_state = 0;
+        cry_hist = 0;
+        cry_fill = 0;
+        cry_pause_until = now + pdMS_TO_TICKS(CRY_COOLDOWN_MS);
+        log_printf("CRY: acknowledged, detection paused 30 s\r\n");
+    }
+    if (alert_is_active() || (int32_t)(now - cry_pause_until) < 0) {
+        cry_fill = 0;                            /* buzzer or cool-down: do not listen */
+        return;
+    }
+    int16_t *win = (int16_t *)ccm_a();
+    for (int i = 0; i < HALF_FRAMES && cry_fill < CRY_WINDOW_SAMPLES; i++) {
+        win[cry_fill++] = blk[2 * i];
+    }
+    if (cry_fill < CRY_WINDOW_SAMPLES) {
+        return;
+    }
+    cry_fill = 0;
+    int32_t wpk = 0;                             /* peak of the window, measured before cry.c reuses the memory */
+    for (uint32_t i = 0; i < CRY_WINDOW_SAMPLES; i += 4) {
+        int32_t a = win[i] < 0 ? -win[i] : win[i];
+        if (a > wpk) {
+            wpk = a;
+        }
+    }
+    uint32_t c0 = DWT->CYCCNT;
+    cry_result_t r;
+    cry_classify(win, &r);
+    uint32_t ms = (DWT->CYCCNT - c0) / (SystemCoreClock / 1000U);
+    int vote = r.prob >= CRY_THRESHOLD;
+    cry_hist = (uint8_t)(((cry_hist << 1) | (uint8_t)vote) & 7U);
+    int votes = (cry_hist & 1) + ((cry_hist >> 1) & 1) + ((cry_hist >> 2) & 1);
+    int p100 = (int)(r.prob * 100.0f + 0.5f);
+    log_printf("CRY: p 0.%02d %s votes %d/3 (%lu ms) q %d win peak %ld\r\n", p100 > 99 ? 99 : p100, vote ? "CRY" : "no",
+               votes, (unsigned long)ms, (int)r.q_logit, (long)wpk);
+    if (votes >= CRY_VOTES_NEEDED && !cry_state) {
+        cry_state = 1;
+        alert_raise("BABY CRY");
+        cry_we_raised = 1;
+        log_printf("CRY: detected\r\n");
+    } else if (votes < CRY_VOTES_NEEDED) {
+        cry_state = 0;
+    }
 }
 
 /* ---------- DMA interrupt ---------- */
@@ -248,7 +316,8 @@ static void audio_task(void *arg)
         analyse(blk);
         if (rec_request && !rec_active) {
             rec_request = 0;
-            rec_buf = (int16_t *)ccm_take(4000);       /* may wait for an upload to finish */
+            rec_buf = ccm_b_take(4000) ? (int16_t *)CCM_BASE : NULL;   /* may wait for an upload to finish */
+            cry_fill = 0;
             if (rec_buf == NULL) {
                 log_printf("REC: memory busy, press again\r\n");
             } else {
@@ -265,11 +334,19 @@ static void audio_task(void *arg)
                 rec_active = 0;
                 log_printf("REC: done, sending (about 20 s), do not press reset\r\n");
                 rec_dump();
-                ccm_give();
+                ccm_b_give();
                 rec_buf = NULL;
                 while (xQueueReceive(blk_q, &half, 0) == pdTRUE) {   /* drop blocks missed meanwhile */
                 }
                 continue;
+            }
+        }
+        if (!rec_active) {
+            uint32_t before = cry_fill;
+            cry_step(blk);
+            if (before > 0 && cry_fill == 0) {                   /* a window was just processed (about 100 ms) */
+                while (xQueueReceive(blk_q, &half, 0) == pdTRUE) {   /* drop the blocks that piled up */
+                }
             }
         }
         audio_level_t l;
@@ -304,6 +381,8 @@ int audio_init(void)
     if (blk_q == NULL) {
         return -4;
     }
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;     /* cycle counter, used to time the classifier */
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     gpio_init();
     int rc = clocks_init();
     if (rc != 0) {
@@ -321,7 +400,7 @@ int audio_init(void)
         log_printf("MIC: DMA start failed (%d)\r\n", rc2);
         return rc2;
     }
-    if (xTaskCreate(audio_task, "audio", 640, NULL, 2, NULL) != pdPASS) {
+    if (xTaskCreate(audio_task, "audio", 768, NULL, 2, NULL) != pdPASS) {
         return -5;
     }
     log_printf("MIC: started, 16 kHz\r\n");
