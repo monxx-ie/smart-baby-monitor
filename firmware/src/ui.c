@@ -5,6 +5,7 @@
 #include "stm32f4xx_hal.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include <string.h>
 
 #define NUM_KEYS 4
 
@@ -21,7 +22,8 @@ static const Key keys[NUM_KEYS] = {
 };
 
 #define BUZZER_PIN  GPIO_PIN_0    /* GPIOB */
-#define RED_LED_PIN GPIO_PIN_12   /* GPIOF */
+#define RED_LED_PIN   GPIO_PIN_12   /* GPIOF: red channel of the big light */
+#define GREEN_LED_PIN GPIO_PIN_11   /* GPIOF: green channel (the heartbeat in main.c uses it too) */
 
 static volatile int alert_active;
 static char reason_buf[24];
@@ -59,10 +61,37 @@ int alert_is_active(void)
     return alert_active;
 }
 
-static void outputs_set(int on)
+static void buzzer_set(int on)
 {
-    HAL_GPIO_WritePin(GPIOB, BUZZER_PIN,  on ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    HAL_GPIO_WritePin(GPIOF, RED_LED_PIN, on ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOB, BUZZER_PIN, on ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+
+/* the big light: red on, green on; both on looks yellow */
+static void light_set(int red, int green)
+{
+    HAL_GPIO_WritePin(GPIOF, RED_LED_PIN,   red   ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOF, GREEN_LED_PIN, green ? GPIO_PIN_SET : GPIO_PIN_RESET);
+}
+
+/* Light colour per alert type (one place to change it):
+ *   BABY CRY                 red, fast blink     (most urgent)
+ *   TEMP HIGH / TEMP LOW     red, steady
+ *   HUMID HIGH / HUMID LOW   yellow, steady
+ *   SENSOR FAULT, OBSTRUCTION  yellow, slow blink
+ *   anything else (test button)  red, steady
+ * With no alert the heartbeat in main.c blinks the light green. */
+static void light_for_alert(const char *reason, uint32_t phase)   /* phase counts 20 ms */
+{
+    if (strcmp(reason, "BABY CRY") == 0) {
+        light_set(((phase / 5) & 1) == 0, 0);                     /* 100 ms on, 100 ms off */
+    } else if (strncmp(reason, "HUMID", 5) == 0) {
+        light_set(1, 1);
+    } else if (strcmp(reason, "SENSOR FAULT") == 0 || strcmp(reason, "OBSTRUCTION") == 0) {
+        int on = ((phase / 25) & 1) == 0;                         /* 500 ms on, 500 ms off */
+        light_set(on, on);
+    } else {
+        light_set(1, 0);
+    }
 }
 
 static int key_level(int i)
@@ -79,9 +108,11 @@ static void UiTask(void *arg)
     uint32_t phase = 0;
 
     /* short boot beep */
-    outputs_set(1);
+    buzzer_set(1);
+    light_set(1, 1);
     vTaskDelay(pdMS_TO_TICKS(100));
-    outputs_set(0);
+    buzzer_set(0);
+    light_set(0, 0);
 
     /* The level a key has at boot is treated as "not pressed", so this works
      * for both active-low and active-high wiring. Do not hold a key at boot. */
@@ -120,12 +151,16 @@ static void UiTask(void *arg)
             }
         }
 
-        /* alert pattern: 200 ms on, 200 ms off, until acknowledged */
+        /* buzzer: 200 ms on, 200 ms off, until acknowledged; the light has its own pattern */
         if (alert_active) {
-            outputs_set(((phase / 10) & 1) == 0);
+            buzzer_set(((phase / 10) & 1) == 0);
+            light_for_alert(reason_buf, phase);
             phase++;
         } else {
-            outputs_set(0);
+            buzzer_set(0);
+            if (phase != 0) {
+                light_set(0, 0);                 /* alert just ended: the heartbeat takes over */
+            }
             phase = 0;
         }
 
@@ -154,9 +189,9 @@ void ui_start(void)
     HAL_GPIO_Init(GPIOB, &g);
     HAL_GPIO_WritePin(GPIOB, BUZZER_PIN, GPIO_PIN_RESET);
 
-    g.Pin   = RED_LED_PIN;
+    g.Pin   = RED_LED_PIN | GREEN_LED_PIN;
     HAL_GPIO_Init(GPIOF, &g);
-    HAL_GPIO_WritePin(GPIOF, RED_LED_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOF, RED_LED_PIN | GREEN_LED_PIN, GPIO_PIN_RESET);
 
     xTaskCreate(UiTask, "ui", 384, NULL, 2, NULL);
 }

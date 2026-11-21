@@ -133,7 +133,9 @@ static void BlinkTask(void *arg)
 {
     (void)arg;
     for (;;) {
-        HAL_GPIO_TogglePin(GPIOF, LED_B_PIN);   /* heartbeat */
+        if (!alert_is_active()) {               /* during an alert ui.c sets the light colour */
+            HAL_GPIO_TogglePin(GPIOF, LED_B_PIN);   /* heartbeat (green) */
+        }
         vTaskDelay(pdMS_TO_TICKS(500));
     }
 }
