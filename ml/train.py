@@ -47,6 +47,24 @@ tf.random.set_seed(SEED)
 
 
 # =========================================================
+# HARD DEVICE FILES
+# =========================================================
+
+HARD_CRY_FILES = {
+    "cry_002.wav",
+    "cry_003.wav",
+    "cry_004.wav",
+    "cry_009.wav"
+}
+
+HARD_NOT_CRY_FILES = {
+    "not_cry_002.wav",
+    "not_cry_003.wav",
+    "not_cry_014.wav"
+}
+
+
+# =========================================================
 # AUDIO LOADING
 # =========================================================
 
@@ -131,6 +149,7 @@ def extract_log_mel(audio):
 # =========================================================
 
 def get_audio_files(folder):
+
     extensions = (
         "*.wav",
         "*.mp3",
@@ -167,14 +186,9 @@ if len(not_cry_files) == 0:
 # =========================================================
 # RECORDING-LEVEL SPLIT
 # =========================================================
-#
-# IMPORTANT:
-# split the original recordings FIRST.
-# Windows from one recording must never appear
-# in both training and testing.
-# =========================================================
 
 def split_files(files):
+
     train_files, temp_files = train_test_split(
         files,
         test_size=0.30,
@@ -203,28 +217,68 @@ not_train, not_val, not_test = split_files(
 # DATASET CREATION
 # =========================================================
 
-def build_dataset(cry_list, not_cry_list):
+def build_dataset(
+    cry_list,
+    not_cry_list,
+    device_repeat=1
+):
 
     X = []
     y = []
 
+    # =====================================================
+    # CRY
+    # =====================================================
+
     for path in cry_list:
+
         audio = load_audio(path)
+        windows = split_into_windows(audio)
 
-        for window in split_into_windows(audio):
-            feature = extract_log_mel(window)
+        if path.name in HARD_CRY_FILES:
+            repeat = device_repeat * 3
 
-            X.append(feature)
-            y.append(1)
+        elif path.name.startswith("cry_"):
+            repeat = device_repeat
+
+        else:
+            repeat = 1
+
+        for _ in range(repeat):
+
+            for window in windows:
+
+                feature = extract_log_mel(window)
+
+                X.append(feature)
+                y.append(1)
+
+    # =====================================================
+    # NOT CRY
+    # =====================================================
 
     for path in not_cry_list:
+
         audio = load_audio(path)
+        windows = split_into_windows(audio)
 
-        for window in split_into_windows(audio):
-            feature = extract_log_mel(window)
+        if path.name in HARD_NOT_CRY_FILES:
+            repeat = device_repeat * 3
 
-            X.append(feature)
-            y.append(0)
+        elif path.name.startswith("not_cry_"):
+            repeat = device_repeat
+
+        else:
+            repeat = 1
+
+        for _ in range(repeat):
+
+            for window in windows:
+
+                feature = extract_log_mel(window)
+
+                X.append(feature)
+                y.append(0)
 
     X = np.array(
         X,
@@ -239,22 +293,32 @@ def build_dataset(cry_list, not_cry_list):
     return X, y
 
 
+# =========================================================
+# BUILD DATASETS
+# =========================================================
+
 print("\nBuilding training data...")
+
 X_train, y_train = build_dataset(
     cry_train,
-    not_train
+    not_train,
+    device_repeat=10
 )
 
 print("Building validation data...")
+
 X_val, y_val = build_dataset(
     cry_val,
-    not_val
+    not_val,
+    device_repeat=1
 )
 
 print("Building test data...")
+
 X_test, y_test = build_dataset(
     cry_test,
-    not_test
+    not_test,
+    device_repeat=1
 )
 
 
@@ -277,7 +341,6 @@ X_test = (X_test - mean) / std
 X_train = X_train[..., np.newaxis]
 X_val = X_val[..., np.newaxis]
 X_test = X_test[..., np.newaxis]
-
 
 print("\nTrain shape:", X_train.shape)
 print("Validation shape:", X_val.shape)
@@ -308,6 +371,7 @@ print("\nClass weights:", class_weight)
 input_shape = X_train.shape[1:]
 
 model = tf.keras.Sequential([
+
     tf.keras.layers.Input(
         shape=input_shape
     ),
@@ -379,7 +443,7 @@ probabilities = model.predict(
     verbose=0
 ).reshape(-1)
 
-threshold = 0.5
+threshold = 0.50
 
 predictions = (
     probabilities >= threshold
@@ -428,6 +492,7 @@ print("\nConfusion Matrix:")
 print(cm)
 
 print("\nClassification Report:")
+
 print(
     classification_report(
         y_test,
@@ -466,6 +531,7 @@ plt.ylabel("Actual")
 
 for i in range(2):
     for j in range(2):
+
         plt.text(
             j,
             i,
@@ -497,6 +563,7 @@ for t in [
     0.35,
     0.30
 ]:
+
     pred_t = (
         probabilities >= t
     ).astype(int)
@@ -548,6 +615,7 @@ def representative_dataset():
     )
 
     for i in range(max_samples):
+
         sample = X_train[
             i:i + 1
         ].astype(
@@ -592,6 +660,7 @@ with open(
     tflite_path,
     "wb"
 ) as f:
+
     f.write(
         tflite_model
     )
@@ -719,6 +788,5 @@ print(
     "\nSaved feature settings to:",
     settings_path
 )
-
 
 print("\nTraining complete.")

@@ -15,11 +15,11 @@ Minimum frequency: 80 Hz
 Maximum frequency: 7600 Hz
 Window function: Hann
 
-Normalization mean: -33.613162994384766
-Normalization std: 21.07128143310547
+Normalization mean: -33.79633331298828
+Normalization std: 20.81574821472168
 
 Class labels:
 0 = not_cry
 1 = cry
 
-Default decision threshold: 0.5
+Default decision threshold: 0.7
