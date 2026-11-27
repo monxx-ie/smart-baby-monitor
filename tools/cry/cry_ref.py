@@ -8,7 +8,7 @@ import numpy as np
 from tflite_reader import load
 
 SR, N_FFT, WIN, HOP, N_MELS, FMIN, FMAX = 16000, 512, 400, 160, 20, 80.0, 7600.0
-MEAN, STD = -33.60234069824219, 21.08026695251465
+MEAN, STD = -33.79633331298828, 20.81574821472168
 PAD_REFLECT = False        # librosa >= 0.10 pads with zeros; older versions reflect
 
 

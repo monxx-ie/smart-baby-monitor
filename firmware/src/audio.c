@@ -71,7 +71,7 @@ static void rec_dump(void)
 
 /* ---------- cry detection ----------
  * The window buffer and all working memory of cry.c live in CCM region A (40 KB). */
-#define CRY_THRESHOLD     0.50f
+#define CRY_THRESHOLD     0.70f   /* from B: FEATURE_SETTINGS.txt, default decision threshold */
 #define CRY_VOTES_NEEDED  2                      /* of the last 3 windows */
 #define CRY_COOLDOWN_MS   30000
 static uint8_t cry_hist;                         /* bit 0 = newest window */

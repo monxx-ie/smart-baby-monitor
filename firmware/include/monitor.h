@@ -17,10 +17,10 @@
  *    A missing sensor is never treated as "room is fine".
  *  - Proximity is only a local obstruction/placement indication. */
 
-#define MON_TEMP_MAX_C100   3800   /* 38.00 C  (raised for our warm demo board) */
-#define MON_TEMP_MIN_C100   1800   /* 18.00 C */
-#define MON_HUM_MAX_H100    9000   /* 90.00 %RH (our room reads about 84) */
-#define MON_HUM_MIN_H100    3000   /* 30.00 %RH */
+#define MON_TEMP_MAX_C100   3800   /* 38.00 C  (same as the backend TEMP_MAX_C) */
+#define MON_TEMP_MIN_C100   2000   /* 20.00 C  (same as the backend TEMP_MIN_C) */
+#define MON_HUM_MAX_H100    7500   /* 75.00 %RH (same as the backend HUMIDITY_MAX) */
+#define MON_HUM_MIN_H100    3000   /* 30.00 %RH (same as the backend HUMIDITY_MIN) */
 /* Obstruction (proximity). Earlier this was disabled because the sensor was
  * read with a 6-byte burst that returned wrong data; reading the registers one
  * at a time (see ap3216c.c) fixed it: a hand or paper over the sensor gives
