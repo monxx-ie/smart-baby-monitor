@@ -37,7 +37,7 @@ Limits:
 - Only 20 clips per class, one room, one microphone, so the result is a rough estimate.
 - Tonal, high-pitched sounds (beeping, crickets) can be mistaken for crying.
 - The table is per clip. The board needs 2 of 3 consecutive positive windows before it raises an alert, so alerts should be rarer than per-clip false positives. This was not measured separately.
-- Training data came from two public datasets (see the Datasets section below). The cry and not-cry audio played in the board test came from YouTube videos (played through a speaker near the board microphone); these are not training data. Cry video: https://youtu.be/7pG53RdC1SI. Not-cry videos: links TODO.
+- Training data came from two public datasets (see the Datasets section below). The cry and not-cry audio played in the board test came from YouTube videos (played through a speaker near the board microphone); these are not training data. Cry video: https://youtu.be/7pG53RdC1SI. Not-cry video: https://youtu.be/YVxP1wjKmTg.
 
 ## 2. End-to-end triggered-event trials (10 trials)
 
