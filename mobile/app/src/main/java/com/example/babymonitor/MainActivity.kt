@@ -1,8 +1,19 @@
 package com.example.babymonitor
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,9 +26,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -28,21 +42,96 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        createNotificationChannel()
+
         setContent {
             MaterialTheme {
+                RequestNotificationPermission()
                 BabyMonitorMainApp()
+            }
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Baby Cry Alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Urgent heads-up notifications for detected baby cries and system faults"
+                enableVibration(true)
+            }
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "baby_monitor_alerts_channel"
+    }
+}
+
+// Android 13+ Runtime Permission Request
+@Composable
+fun RequestNotificationPermission() {
+    val context = LocalContext.current
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val launcher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+            onResult = { isGranted ->
+                Log.d("BabyMonitor", "Notification permission granted: $isGranted")
+            }
+        )
+        LaunchedEffect(Unit) {
+            val permissionCheck = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+            if (permissionCheck != PackageManager.PERMISSION_GRANTED) {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }
 }
 
+// Notification Helper
+fun sendCryNotification(context: Context, title: String, message: String, notificationId: Int) {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        intent,
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    val notification = NotificationCompat.Builder(context, MainActivity.CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle(title)
+        .setContentText(message)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setDefaults(NotificationCompat.DEFAULT_ALL)
+        .setAutoCancel(true)
+        .setContentIntent(pendingIntent)
+        .build()
+
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    manager.notify(notificationId, notification)
+}
+
 @Composable
 fun BabyMonitorMainApp() {
+    val context = LocalContext.current
+    val sharedPrefs = remember { context.getSharedPreferences("baby_monitor_prefs", Context.MODE_PRIVATE) }
+
     var selectedTab by remember { mutableStateOf(0) }
-    var serverIp by remember { mutableStateOf("10.0.2.2:8000") }
-    var apiKey by remember { mutableStateOf("test_key") } // Set default or enter in app
+    var serverIp by remember { mutableStateOf(sharedPrefs.getString("server_ip", "10.0.2.2:8000") ?: "10.0.2.2:8000") }
+    var apiKey by remember { mutableStateOf(sharedPrefs.getString("api_key", "test_key") ?: "test_key") }
 
     Scaffold(
         bottomBar = {
@@ -75,15 +164,20 @@ fun BabyMonitorMainApp() {
                 2 -> SettingsScreen(
                     serverIp = serverIp,
                     apiKey = apiKey,
-                    onServerIpChange = { serverIp = it },
-                    onApiKeyChange = { apiKey = it }
+                    onServerIpChange = { newIp ->
+                        serverIp = newIp
+                        sharedPrefs.edit().putString("server_ip", newIp).apply()
+                    },
+                    onApiKeyChange = { newKey ->
+                        apiKey = newKey
+                        sharedPrefs.edit().putString("api_key", newKey).apply()
+                    }
                 )
             }
         }
     }
 }
 
-// Retrofit API Client Builder
 fun getApiClient(serverIp: String): BabyMonitorApi {
     val baseUrl = if (serverIp.startsWith("http://") || serverIp.startsWith("https://")) {
         if (serverIp.endsWith("/")) serverIp else "$serverIp/"
@@ -104,12 +198,16 @@ fun formatTimestamp(epochSeconds: Long): String {
 
 @Composable
 fun LiveDashboardScreen(serverIp: String, apiKey: String) {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     var reading by remember { mutableStateOf<SensorReading?>(null) }
     var deviceStatus by remember { mutableStateOf<DeviceStatus?>(null) }
     var pendingAlerts by remember { mutableStateOf<List<BabyEvent>>(emptyList()) }
     var serverError by remember { mutableStateOf<String?>(null) }
+
+    // Track the last notified event ID so we don't spam notifications on every poll
+    var lastNotifiedEventId by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(serverIp, apiKey) {
         while (isActive) {
@@ -136,7 +234,22 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
                 // 3. Fetch Pending Alerts
                 val alertsResp = api.getPendingNotifications(apiKey)
                 if (alertsResp.isSuccessful) {
-                    pendingAlerts = alertsResp.body() ?: emptyList()
+                    val alerts = alertsResp.body() ?: emptyList()
+                    pendingAlerts = alerts
+
+                    // Trigger System Notification for any NEW pending crying event
+                    val newestCry = alerts.firstOrNull { it.eventType == "CRY" }
+                    if (newestCry != null && newestCry.id != lastNotifiedEventId) {
+                        lastNotifiedEventId = newestCry.id
+                        val phoneReceiveTimeMs = System.currentTimeMillis()
+                        Log.i("LATENCY_TRIAL", "Phone received CRY event id ${newestCry.id} at unix ms: $phoneReceiveTimeMs (backend ts: ${newestCry.ts})")
+                        sendCryNotification(
+                            context = context,
+                            title = "Baby crying detected",
+                            message = newestCry.message.ifEmpty { "High confidence cry alert from audio classifier." },
+                            notificationId = newestCry.id
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 serverError = "Server unreachable (${e.localizedMessage ?: "Connection error"})"
@@ -145,7 +258,6 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
         }
     }
 
-    // Determine Stale & Condition
     val nowSec = System.currentTimeMillis() / 1000L
     val isStale = reading?.let { (nowSec - it.lastUpdate) > 15L } ?: true
     val activeCryAlert = pendingAlerts.firstOrNull { it.eventType == "CRY" }
@@ -162,10 +274,10 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
 
         // Device Condition Badge
         val (conditionText, conditionColor) = when {
-            serverError != null -> Pair("SERVER: $serverError", Color(0xFFFF3B30)) // Red
-            deviceStatus?.deviceOk == false -> Pair("DEVICE FAULT DETECTED", Color(0xFFFF3B30)) // Red
-            isStale -> Pair("DEVICE OFFLINE / STALE (>15s)", Color(0xFFFF9500)) // Orange
-            else -> Pair("DEVICE ONLINE & HEALTHY", Color(0xFF34C759)) // Green
+            serverError != null -> Pair("SERVER: $serverError", Color(0xFFFF3B30))
+            deviceStatus?.deviceOk == false -> Pair("DEVICE FAULT DETECTED", Color(0xFFFF3B30))
+            isStale -> Pair("DEVICE OFFLINE / STALE (>15s)", Color(0xFFFF9500))
+            else -> Pair("DEVICE ONLINE & HEALTHY", Color(0xFF34C759))
         }
 
         Box(
@@ -180,7 +292,7 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Active Alert Banner
+        // In-App Alert Banner
         pendingAlerts.firstOrNull()?.let { alert ->
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFFF3B30)),
@@ -212,7 +324,7 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
-                containerColor = if (activeCryAlert != null) Color(0xFFFFE5E5) else Color.White
+                containerColor = if (activeCryAlert != null || reading?.cry == true) Color(0xFFFFE5E5) else Color.White
             ),
             shape = RoundedCornerShape(10.dp)
         ) {
@@ -223,8 +335,8 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
             ) {
                 Text("Cry Detection State", fontWeight = FontWeight.Medium)
                 Text(
-                    text = if (activeCryAlert != null) "CRYING DETECTED" else "Normal (Calm)",
-                    color = if (activeCryAlert != null) Color.Red else Color(0xFF34C759),
+                    text = if (activeCryAlert != null || reading?.cry == true) "CRYING DETECTED" else "Normal (Calm)",
+                    color = if (activeCryAlert != null || reading?.cry == true) Color.Red else Color(0xFF34C759),
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -232,7 +344,6 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Sensor Cards
         val contentAlpha = if (isStale) 0.5f else 1.0f
         Text("Live Sensor Readings ${if (isStale) "(STALE)" else ""}", fontSize = 14.sp, color = Color.Gray)
         Spacer(modifier = Modifier.height(4.dp))
@@ -240,6 +351,7 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
         SensorItemRow("Temperature", "${reading?.temperature ?: "--"} °C", contentAlpha)
         SensorItemRow("Humidity", "${reading?.humidity ?: "--"} %", contentAlpha)
         SensorItemRow("Light Level", "${reading?.light ?: "--"} Lux", contentAlpha)
+        SensorItemRow("Proximity", "${reading?.proximity ?: "--"}", contentAlpha)
         SensorItemRow("Movement", if (reading?.motion == true) "Active Movement" else "None", contentAlpha)
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -251,7 +363,6 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Device Diagnostics Info
         deviceStatus?.let {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -267,7 +378,6 @@ fun LiveDashboardScreen(serverIp: String, apiKey: String) {
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Accessible Disclaimer Notice
         Text(
             text = "⚠️ Notice: Classroom prototype for demonstration only. Not a certified medical or life-safety monitoring device.",
             fontSize = 11.sp,
@@ -298,17 +408,26 @@ fun SensorItemRow(name: String, value: String, alpha: Float) {
 fun HistoryScreen(serverIp: String, apiKey: String) {
     var events by remember { mutableStateOf<List<BabyEvent>>(emptyList()) }
     var historyReadings by remember { mutableStateOf<List<SensorReading>>(emptyList()) }
+    var historyError by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         try {
             val api = getApiClient(serverIp)
             val eventsResp = api.getAllEvents(apiKey)
-            if (eventsResp.isSuccessful) events = eventsResp.body() ?: emptyList()
+            if (eventsResp.isSuccessful) {
+                events = eventsResp.body() ?: emptyList()
+            } else {
+                historyError = "Error loading events (HTTP ${eventsResp.code()})"
+            }
 
             val readingsResp = api.getReadingsHistory(apiKey, limit = 20)
-            if (readingsResp.isSuccessful) historyReadings = readingsResp.body() ?: emptyList()
-        } catch (_: Exception) {}
+            if (readingsResp.isSuccessful) {
+                historyReadings = readingsResp.body() ?: emptyList()
+            }
+        } catch (e: Exception) {
+            historyError = "Failed to connect: ${e.localizedMessage ?: "Unknown network error"}"
+        }
         isLoading = false
     }
 
@@ -325,7 +444,21 @@ fun HistoryScreen(serverIp: String, apiKey: String) {
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            if (events.isEmpty()) {
+            if (historyError != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFD2D2))
+                    ) {
+                        Text(
+                            text = "⚠️ $historyError",
+                            color = Color(0xFFD32F2F),
+                            modifier = Modifier.padding(12.dp),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            } else if (events.isEmpty()) {
                 item { Text("No events recorded yet.", color = Color.Gray, fontSize = 14.sp) }
             } else {
                 items(events) { ev ->
@@ -384,13 +517,20 @@ fun SettingsScreen(
     onApiKeyChange: (String) -> Unit
 ) {
     var settings by remember { mutableStateOf<AlertSettings?>(null) }
+    var settingsError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         try {
             val api = getApiClient(serverIp)
             val resp = api.getSettings(apiKey)
-            if (resp.isSuccessful) settings = resp.body()
-        } catch (_: Exception) {}
+            if (resp.isSuccessful) {
+                settings = resp.body()
+            } else {
+                settingsError = "Could not fetch settings (HTTP ${resp.code()})"
+            }
+        } catch (e: Exception) {
+            settingsError = "Error loading settings: ${e.localizedMessage}"
+        }
     }
 
     Column(
@@ -403,7 +543,7 @@ fun SettingsScreen(
         Text("App & Server Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(16.dp))
 
-        Text("Backend Server IP & Port (e.g., 192.168.1.10:8000):", fontSize = 12.sp, color = Color.Gray)
+        Text("Backend Server IP & Port (Auto-Saved):", fontSize = 12.sp, color = Color.Gray)
         OutlinedTextField(
             value = serverIp,
             onValueChange = onServerIpChange,
@@ -413,7 +553,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Text("Security API Key (Sent as X-API-Key):", fontSize = 12.sp, color = Color.Gray)
+        Text("Security API Key (Auto-Saved):", fontSize = 12.sp, color = Color.Gray)
         OutlinedTextField(
             value = apiKey,
             onValueChange = onApiKeyChange,
@@ -423,7 +563,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Text("Active Server Thresholds", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Active Server Thresholds (from board)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(8.dp))
 
         Card(
@@ -432,11 +572,17 @@ fun SettingsScreen(
             shape = RoundedCornerShape(10.dp)
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
-                Text("Max Temp Limit: ${settings?.tempMaxC ?: "--"} °C")
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Max Proximity: ${settings?.proximityMax ?: "--"}")
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Alert Debounce: ${settings?.debounceSeconds ?: "--"} seconds")
+                if (settingsError != null) {
+                    Text(settingsError!!, color = Color.Red, fontSize = 13.sp)
+                } else {
+                    Text("Temperature Range: ${settings?.tempMinC ?: 20.0} °C – ${settings?.tempMaxC ?: 38.0} °C")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Humidity Range: ${settings?.humidityMin ?: 30.0} % – ${settings?.humidityMax ?: 75.0} %")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Max Proximity: ${settings?.proximityMax ?: "--"}")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Alert Debounce: ${settings?.debounceSeconds ?: "--"} seconds")
+                }
             }
         }
 
