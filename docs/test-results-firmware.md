@@ -102,4 +102,15 @@ These were the only external datasets used for training. Both licences require a
 
 - Reconnect time after Wi-Fi returns, Wi-Fi drop test with the app.
 - App-side notification time (role D).
-- Onboard sensing evidence (controlled changes of temperature/humidity, light, proximity, motion).
+
+## 6. Onboard sensing check (LCD photos)
+
+Each sensor was made to change on purpose and the LCD was photographed (room dark, board on the desk):
+
+| Sensor | Baseline | Stimulus | Result | Photo |
+|---|---|---|---|---|
+| Light | 0 lx | phone flashlight on the sensor | 328 lx | `08_lcd_baseline_dark.jpg`, `09_lcd_light_328lx.jpg` |
+| Proximity | 0 | hand about 2 cm above the sensor | 150 | `10_lcd_proximity_150.jpg` |
+| Motion | STILL | board picked up and shaken | MOVING | `11_lcd_motion_moving.jpg` |
+
+Temperature read 31.3 to 32.4 C. Humidity read 93.7 to 99.9 % (above the 75 % limit, so the humidity alert stays on). It was not checked against a second hygrometer, so treat the humidity value as unverified.
