@@ -37,7 +37,7 @@ Limits:
 - Only 20 clips per class, one room, one microphone, so the result is a rough estimate.
 - Tonal, high-pitched sounds (beeping, crickets) can be mistaken for crying.
 - The table is per clip. The board needs 2 of 3 consecutive positive windows before it raises an alert, so alerts should be rarer than per-clip false positives. This was not measured separately.
-- Dataset sources and licences of the training data and of the played cry audio: TODO (role B and the team).
+- Training data came from two public datasets (see the Datasets section below). The cry and not-cry audio played in the board test came from YouTube videos (played through a speaker near the board microphone); these are not training data. Cry video: https://youtu.be/7pG53RdC1SI. Not-cry videos: links TODO.
 
 ## 2. End-to-end triggered-event trials (10 trials)
 
@@ -89,9 +89,17 @@ backend ignores repeat CRY events for 60 s, so trials were spaced out.
 
 The API key is hidden in the screenshots. Never commit the real key.
 
+## Datasets used for training (reported by role B)
+
+| Dataset | Source | Used for | Licence |
+|---|---|---|---|
+| Donate-a-Cry Corpus | https://github.com/gveres/donateacry-corpus | baby-cry samples | Open Database Licence (ODbL); contents under the Database Contents Licence (DbCL). Reuse allowed under the licence terms. |
+| ESC-50 (Environmental Sound Classification) | https://github.com/karolpiczak/ESC-50 | not-cry / environmental samples (2,000 clips, 50 classes) | CC BY-NC. Non-commercial/academic use with attribution. |
+
+These were the only external datasets used for training. Both licences require attribution; ESC-50 is non-commercial only, which fits this classroom project.
+
 ## 5. Still to do
 
 - Reconnect time after Wi-Fi returns, Wi-Fi drop test with the app.
-- Dataset provenance and licences (role B).
 - App-side notification time (role D).
 - Onboard sensing evidence (controlled changes of temperature/humidity, light, proximity, motion).
