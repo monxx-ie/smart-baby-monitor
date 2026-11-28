@@ -266,15 +266,18 @@ static void screen_static(void)
 
 static void banner_draw(int kind, const char *reason)
 {
-    uint16_t bg = (kind == 1) ? COL_OKBAR : (kind == 2) ? COL_ALRM1 : COL_ALRM2;
+    uint16_t bg = (kind == 1) ? COL_OKBAR : (kind == 2) ? COL_ALRM1 : (kind == 4) ? COL_YEL : COL_ALRM2;
+    uint16_t fg = (kind == 4) ? COL_DARK : COL_TXT;
     char txt[24];
     if (kind == 1) {
         snprintf(txt, sizeof(txt), "ALL OK");
+    } else if (kind == 4) {
+        snprintf(txt, sizeof(txt), "NO NETWORK");   /* device fault: readings are not reaching the server */
     } else {
         snprintf(txt, sizeof(txt), "! %.17s", reason);
     }
     lcd_fill(0, 30, LCD_W, 32, bg);
-    text_centered(0, LCD_W, 38, txt, 2, COL_TXT, bg);
+    text_centered(0, LCD_W, 38, txt, 2, fg, bg);
 }
 
 static void card_value(int i, const char *val, const char *unit, uint16_t col)
@@ -317,7 +320,7 @@ static void screen_update(const status_t *s, uint32_t now, int alert, const char
     char b[16];
 
     /* banner */
-    int kind = alert ? (((now / 500U) & 1U) ? 3 : 2) : 1;
+    int kind = alert ? (((now / 500U) & 1U) ? 3 : 2) : (net ? 1 : 4);   /* 4: no network is a fault, not "all ok" */
     if (kind != shown_banner || (alert && strcmp(reason, shown_reason) != 0)) {
         banner_draw(kind, reason);
         shown_banner = kind;

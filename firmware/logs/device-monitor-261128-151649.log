@@ -1,0 +1,502 @@
+] tick 305, free heap 41584, log stack min 356 words
+MIC: loudest 32 ms: rms 73CRY: p 0.24 no votes 0/3 (332 ms) q -128 win peak 355
+[328001 ms] tick 328, free heap 41584, log stack min 356 words
+MIC: loudest 32 ms: rms 152 peak 362 level -47.0 dBFS, overruns 433
+
+smart-baby-monitor boot
+Reset cause: reset button
+
+smart-baby-monitor boot
+Reset cause: reset button
+[1 ms] tick 0, free heap 32536, log stack min 500 words
+UI ready, key idle levels UP=1 DOWN=1 LEFT=1 RIGHT=1
+LCD ID: 81 81 B3
+ICM20608 ok (WHO_AM_I 0xAF)
+ES8388 regs: fmt 0C ratio 02 input F0 adcpower 09
+MIC: started, 16 kHz
+AHT10: 32.85 C, 83.11 %RH
+AP3216C: 0.00 lux, prox 14, ir 8
+ICM20608: acc mg -112 -254 942, gyro dps*10 212 -97 -3, motion 0
+[1001 ms] tick 1, free heap 29192, log stack min 356 words
+RW007 sn [rw007c745bb22fc584aa6e4e0] rc 0
+RW007 version [RW007_2.1.0-a7a0d089-57] rc 0
+RW007 init cmd rc 0
+RW007 station mode rc 0
+MIC: loudest 32 ms: rms 137 peak 381 level -47.7 dBFS, overruns 0
+CRY: p 0.24 no votes 0/3 (333 ms) q -128 win peak 381
+[2001 ms] tick 2, free heap 29192, log stack min 356 words
+RW007 event 10 len 0 result 0 data_len 12
+RW007 scan: 10 access points, "hatdog" found
+RW007 AP channel 1 rssi -18 security 0x400004
+AHT10: 32.85 C, 82.73 %RH
+AP3216C: 1.08 lux, prox 5, ir 12
+ICM20608: acc mg -123 -276 932, gyro dps*10 4 -14 -4, motion 0
+ALERT raised: HUMID HIGH
+MIC: loudest 32 ms: rms 779 peak 1905 level -32.9 dBFS, overruns 2
+RW007 join attempt 1 cmd rc 0
+[3001 ms] tick 3, free heap 29192, log stack min 356 words
+MIC: loudest 32 ms: rms 740 peak 2054 level -33.4 dBFS, overruns 2
+[4001 ms] tick 4, free heap 29192, log stack min 356 words
+AHT10: 32.86 C, 82.86 %RH
+AP3216C: 0.00 lux, prox 7, ir 10
+ICM20608: acc mg -147 -133 1002, gyro dps*10 138 181 -134, motion 0
+BTN DOWN pressed
+ALERT acknowledged
+MIC: loudest 32 ms: rms 840 peak 1951 level -32.2 dBFS, overruns 2
+[5001 ms] tick 5, free heap 29192, log stack min 356 words
+RW007 event 1 len 0 result 0 data_len 12
+Wi-Fi join OK (rc 0)
+MAC FC:58:4A:A6:E4:E0 rc 0
+IP 10.198.147.8 gateway 10.198.147.38
+free heap 22104
+Uploading readings to https://10.229.129.83:8443/babymon/device1/readings every 5000 ms
+upload loop: build Nov  2 2026 21:52:35, connect timeout 5 s, recovery on
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 1762
+[6071 ms] tick 6, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 165 peak 416 level -46.4 dBFS, overruns 4
+AHT10: 32.86 C, 82.58 %RH
+AP3216C: 0.72 lux, prox 0, ir 8
+ICM20608: acc mg -133 -172 947, gyro dps*10 -13 -28 -20, motion 0
+[7001 ms] tick 7, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 357
+MIC: loudest 32 ms: rms 110 peak 367 level -49.8 dBFS, overruns 6
+[8001 ms] tick 8, free heap 21840, log stack min 356 words
+AHT10: 32.84 C, 82.52 %RH
+AP3216C: 0.36 lux, prox 4, ir 10
+ICM20608: acc mg -82 -212 955, gyro dps*10 12 -11 -40, motion 0
+CRY: p 0.24 no votes 0/3 (354 ms) q -128 win peak 269
+MIC: loudest 32 ms: rms 90 peak 269 level -51.7 dBFS, overruns 9
+[9001 ms] tick 9, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 318
+[10135 ms] tick 10, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 98 peak 343 level -50.9 dBFS, overruns 11
+POST failed (-3), ok 0 fail 1
+AHT10: 32.84 C, 82.62 %RH
+AP3216C: 0.72 lux, prox 0, ir 10
+ICM20608: acc mg -87 -187 957, gyro dps*10 1 6 3, motion 0
+[11001 ms] tick 11, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 325
+MIC: loudest 32 ms: rms 119 peak 357 level -49.0 dBFS, overruns 11
+[12001 ms] tick 12, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 120 peak 537 level -48.9 dBFS, overruns 13
+AHT10: 32.83 C, 82.56 %RH
+AP3216C: 0.36 lux, prox 0, ir 5
+ICM20608: acc mg -88 -188 953, gyro dps*10 -12 12 0, motion 0
+CRY: p 0.24 no votes 0/3 (354 ms) q -128 win peak 533
+[13001 ms] tick 13, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 142 peak 433 level -47.5 dBFS, overruns 16
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 433
+[14198 ms] tick 14, free heap 21840, log stack min 356 words
+AHT10: 32.82 C, 82.52 %RH
+AP3216C: 1.08 lux, prox 7, ir 5
+ICM20608: acc mg -88 -188 955, gyro dps*10 2 7 1, motion 0
+[15001 ms] tick 15, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 125 peak 546 level -48.4 dBFS, overruns 18
+POST failed (-3), ok 0 fail 2
+CRY: p 0.24 no votes 0/3 (342 ms) q -128 win peak 518
+[16001 ms] tick 16, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 58 peak 172 level -55.3 dBFS, overruns 20
+AHT10: 32.82 C, 82.53 %RH
+AP3216C: 0.72 lux, prox 5, ir 7
+ICM20608: acc mg -111 -176 955, gyro dps*10 -24 9 30, motion 0
+CRY: p 0.24 no votes 0/3 (354 ms) q -128 win peak 162
+[17001 ms] tick 17, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 180 peak 620 level -45.7 dBFS, overruns 23
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 614
+[18262 ms] tick 18, free heap 21840, log stack min 356 words
+AHT10: 32.83 C, 82.53 %RH
+AP3216C: 1.08 lux, prox 0, ir 8
+ICM20608: acc mg -173 -231 930, gyro dps*10 46 22 -18, motion 0
+[19001 ms] tick 19, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 118 peak 338 level -49.1 dBFS, overruns 25
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 311
+[20001 ms] tick 20, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 52 peak 144 level -56.4 dBFS, overruns 27
+POST failed (-3), ok 0 fail 3
+AHT10: 32.83 C, 82.44 %RH
+AP3216C: 0.72 lux, prox 11, ir 10
+ICM20608: acc mg -138 -290 927, gyro dps*10 -6 5 6, motion 0
+CRY: p 0.24 no votes 0/3 (354 ms) q -128 win peak 138
+[21001 ms] tick 21, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 49 peak 158 level -57.0 dBFS, overruns 30
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 138
+[22326 ms] tick 22, free heap 21840, log stack min 356 words
+AHT10: 32.85 C, 82.10 %RH
+AP3216C: 1.08 lux, prox 0, ir 7
+ICM20608: acc mg -108 0 975, gyro dps*10 12 -4 1, motion 0
+[23001 ms] tick 23, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 85 peak 262 level -52.2 dBFS, overruns 32
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 219
+[24001 ms] tick 24, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 74 peak 213 level -53.2 dBFS, overruns 34
+AHT10: 32.84 C, 82.20 %RH
+AP3216C: 0.72 lux, prox 0, ir 8
+ICM20608: acc mg -211 -309 898, gyro dps*10 5 3 -2, motion 0
+CRY: p 0.24 no votes 0/3 (350 ms) q -128 win peak 213
+[25026 ms] tick 25, free heap 21840, log stack min 356 words
+POST failed (-3), ok 0 fail 4
+MIC: loudest 32 ms: rms 80 peak 250 level -52.6 dBFS, overruns 37
+[26001 ms] tick 26, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 217
+AHT10: 32.85 C, 82.33 %RH
+AP3216C: 0.36 lux, prox 0, ir 10
+ICM20608: acc mg -207 -314 903, gyro dps*10 13 -2 1, motion 0
+[27001 ms] tick 27, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 98 peak 268 level -50.9 dBFS, overruns 39
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 247
+[28001 ms] tick 28, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 73 peak 185 level -53.3 dBFS, overruns 41
+AHT10: 32.85 C, 82.28 %RH
+AP3216C: 1.08 lux, prox 0, ir 8
+ICM20608: acc mg -223 -318 900, gyro dps*10 -7 5 -20, motion 0
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 179
+[29078 ms] tick 29, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 63 peak 201 level -54.3 dBFS, overruns 43
+[30001 ms] tick 30, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 242
+POST failed (-3), ok 0 fail 5
+AHT10: 32.86 C, 82.34 %RH
+AP3216C: 0.72 lux, prox 0, ir 8
+ICM20608: acc mg -216 -302 905, gyro dps*10 34 -10 -2, motion 0
+MIC: loudest 32 ms: rms 97 peak 288 level -51.0 dBFS, overruns 45
+[31001 ms] tick 31, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 240
+[32001 ms] tick 32, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 92 peak 278 level -51.5 dBFS, overruns 47
+AHT10: 32.86 C, 82.38 %RH
+AP3216C: 1.08 lux, prox 0, ir 11
+ICM20608: acc mg -219 -303 906, gyro dps*10 1 1 -2, motion 0
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 278
+[33110 ms] tick 33, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 106 peak 265 level -50.2 dBFS, overruns 49
+[34001 ms] tick 34, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 257
+AHT10: 32.83 C, 82.41 %RH
+AP3216C: 1.08 lux, prox 0, ir 10
+ICM20608: acc mg -221 -303 906, gyro dps*10 -1 3 -1, motion 0
+MIC: loudest 32 ms: rms 119 peak 340 level -49.0 dBFS, overruns 51
+[35001 ms] tick 35, free heap 21840, log stack min 356 words
+POST failed (-3), ok 0 fail 6
+Wi-Fi: lost or server unreachable, rejoining
+RW007 init cmd rc 0
+RW007 station mode rc 0
+CRY: p 0.24 no votes 0/3 (345 ms) q -128 win peak 303
+[36001 ms] tick 36, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 99 peak 303 level -50.8 dBFS, overruns 53
+AHT10: 32.85 C, 82.45 %RH
+AP3216C: 0.72 lux, prox 0, ir 10
+ICM20608: acc mg -220 -301 910, gyro dps*10 1 1 -1, motion 0
+RW007 event 10 len 0 result 0 data_len 12
+RW007 scan: 7 access points, "hatdog" found
+RW007 AP channel 1 rssi -26 security 0x400004
+CRY: p 0.24 no votes 0/3 (351 ms) q -128 win peak 178
+[37154 ms] tick 37, free heap 22104, log stack min 356 words
+RW007 join attempt 1 cmd rc 0
+MIC: loudest 32 ms: rms 64 peak 166 level -54.1 dBFS, overruns 56
+[38001 ms] tick 38, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 148
+AHT10: 32.86 C, 82.48 %RH
+AP3216C: 0.36 lux, prox 3, ir 4
+ICM20608: acc mg -220 -301 904, gyro dps*10 8 -4 -1, motion 0
+MIC: loudest 32 ms: rms 95 peak 298 level -51.2 dBFS, overruns 58
+[39001 ms] tick 39, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 281
+[40001 ms] tick 40, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 104 peak 281 level -50.4 dBFS, overruns 60
+AHT10: 32.85 C, 82.40 %RH
+AP3216C: 0.36 lux, prox 3, ir 3
+ICM20608: acc mg -220 -302 906, gyro dps*10 -7 4 -2, motion 0
+CRY: p 0.24 no votes 0/3 (333 ms) q -128 win peak 235
+[41199 ms] tick 41, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 101 peak 317 level -50.6 dBFS, overruns 62
+[42001 ms] tick 42, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 257
+AHT10: 32.88 C, 82.47 %RH
+AP3216C: 1.08 lux, prox 3, ir 11
+ICM20608: acc mg -225 -303 903, gyro dps*10 -5 6 -3, motion 0
+MIC: loudest 32 ms: rms 109 peak 256 level -49.9 dBFS, overruns 64
+[43001 ms] tick 43, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 260
+[44001 ms] tick 44, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 88 peak 260 level -51.9 dBFS, overruns 66
+AHT10: 32.88 C, 82.33 %RH
+AP3216C: 0.72 lux, prox 0, ir 10
+ICM20608: acc mg -223 -301 905, gyro dps*10 6 -1 -1, motion 0
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 199
+[45231 ms] tick 45, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 47 peak 147 level -57.3 dBFS, overruns 68
+[46001 ms] tick 46, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 246
+AHT10: 32.88 C, 82.29 %RH
+AP3216C: 0.72 lux, prox 0, ir 7
+ICM20608: acc mg -223 -305 903, gyro dps*10 0 3 0, motion 0
+MIC: loudest 32 ms: rms 81 peak 246 level -52.5 dBFS, overruns 70
+[47001 ms] tick 47, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (333 ms) q -128 win peak 306
+[48001 ms] tick 48, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 113 peak 346 level -49.5 dBFS, overruns 72
+AHT10: 32.89 C, 82.29 %RH
+AP3216C: 0.72 lux, prox 4, ir 8
+ICM20608: acc mg -205 -301 918, gyro dps*10 -14 13 -9, motion 0
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 284
+[49263 ms] tick 49, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 101 peak 284 level -50.6 dBFS, overruns 74
+[50001 ms] tick 50, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 274
+MIC: loudest 32 ms: rms 105 peak 274 level -50.3 dBFS, overruns 76
+AHT10: 32.89 C, 82.16 %RH
+AP3216C: 0.36 lux, prox 0, ir 7
+ICM20608: acc mg -228 -293 908, gyro dps*10 0 5 2, motion 0
+[51001 ms] tick 51, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 272
+MIC: loudest 32 ms: rms 97 peak 305 level -51.0 dBFS, overruns 78
+[52001 ms] tick 52, free heap 22104, log stack min 356 words
+AHT10: 32.88 C, 82.10 %RH
+AP3216C: 0.36 lux, prox 0, ir 10
+ICM20608: acc mg -231 -294 909, gyro dps*10 5 2 -1, motion 0
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 284
+MIC: loudest 32 ms: rms 99 peak 284 level -50.8 dBFS, overruns 78
+[53301 ms] tick 53, free heap 22104, log stack min 356 words
+[54001 ms] tick 54, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 89 peak 294 level -51.8 dBFS, overruns 80
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 272
+AHT10: 32.89 C, 82.16 %RH
+AP3216C: 0.72 lux, prox 0, ir 12
+ICM20608: acc mg -234 -292 905, gyro dps*10 1 0 -1, motion 0
+[55001 ms] tick 55, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 105 peak 265 level -50.3 dBFS, overruns 82
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 253
+[56001 ms] tick 56, free heap 22104, log stack min 356 words
+AHT10: 32.90 C, 82.12 %RH
+AP3216C: 0.72 lux, prox 8, ir 10
+ICM20608: acc mg -233 -291 907, gyro dps*10 6 1 -1, motion 0
+MIC: loudest 32 ms: rms 88 peak 281 level -51.9 dBFS, overruns 84
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 281
+[57327 ms] tick 57, free heap 22104, log stack min 356 words
+RW007 event 3 len 0 result 0 data_len 12
+RW007 event 3 len 0 result 0 data_len 12
+[58001 ms] tick 58, free heap 22104, log stack min 356 words
+RW007 join attempt 2 cmd rc 0
+MIC: loudest 32 ms: rms 110 peak 306 level -49.8 dBFS, overruns 86
+AHT10: 32.89 C, 82.23 %RH
+CRY: p 0.24 no votes 0/3 (335 ms) q -128 win peak 279
+AP3216C: 0.36 lux, prox 0, ir 5
+ICM20608: acc mg -234 -295 908, gyro dps*10 8 -2 -3, motion 0
+[59001 ms] tick 59, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 113 peak 298 level -49.5 dBFS, overruns 88
+RW007 event 1 len 0 result 0 data_len 12
+Wi-Fi: back online
+IP 10.198.147.8 gateway 10.198.147.38
+CRY: p 0.24 no votes 0/3 (351 ms) q -128 win peak 267
+[60033 ms] tick 60, free heap 21840, log stack min 356 words
+AHT10: 32.89 C, 82.10 %RH
+AP3216C: 0.36 lux, prox 1, ir 11
+ICM20608: acc mg -235 -294 903, gyro dps*10 12 2 -5, motion 0
+MIC: loudest 32 ms: rms 88 peak 224 level -51.9 dBFS, overruns 91
+[61001 ms] tick 61, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 224
+[62001 ms] tick 62, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 105 peak 340 level -50.3 dBFS, overruns 93
+AHT10: 32.89 C, 82.05 %RH
+AP3216C: 0.36 lux, prox 0, ir 7
+ICM20608: acc mg -421 -82 896, gyro dps*10 -5 6 -14, motion 0
+CRY: p 0.24 no votes 0/3 (354 ms) q -128 win peak 289
+[63001 ms] tick 63, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 83 peak 246 level -52.3 dBFS, overruns 96
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 326
+[64117 ms] tick 64, free heap 21840, log stack min 356 words
+AHT10: 32.88 C, 82.05 %RH
+AP3216C: 0.36 lux, prox 1, ir 11
+ICM20608: acc mg -424 -82 892, gyro dps*10 4 1 0, motion 0
+POST failed (-3), ok 0 fail 7
+MIC: loudest 32 ms: rms 112 peak 337 level -49.6 dBFS, overruns 98
+[65001 ms] tick 65, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 213
+[66001 ms] tick 66, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 76 peak 242 level -53.0 dBFS, overruns 100
+AHT10: 32.90 C, 82.08 %RH
+AP3216C: 0.36 lux, prox 0, ir 14
+ICM20608: acc mg -423 -80 893, gyro dps*10 5 2 -1, motion 0
+ALERT raised: HUMID HIGH
+CRY: p 0.24 no votes 0/3 (356 ms) q -128 win peak 223
+[67001 ms] tick 67, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 631 peak 1605 level -34.7 dBFS, overruns 103
+[68001 ms] tick 68, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 677 peak 1661 level -34.1 dBFS, overruns 103
+AHT10: 32.90 C, 81.99 %RH
+AP3216C: 0.36 lux, prox 8, ir 5
+ICM20608: acc mg -368 -66 947, gyro dps*10 0 -60 -15, motion 0
+[69001 ms] tick 69, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 612 peak 1812 level -34.9 dBFS, overruns 103
+POST failed (-3), ok 0 fail 8
+[70001 ms] tick 70, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 608 peak 1766 level -34.9 dBFS, overruns 103
+AHT10: 32.89 C, 81.98 %RH
+AP3216C: 0.00 lux, prox 7, ir 1
+ICM20608: acc mg -343 -86 923, gyro dps*10 -31 -6 -9, motion 0
+[71001 ms] tick 71, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 659 peak 1700 level -34.4 dBFS, overruns 103
+[72001 ms] tick 72, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 751 peak 1938 level -33.3 dBFS, overruns 103
+AHT10: 32.87 C, 81.95 %RH
+AP3216C: 0.00 lux, prox 3, ir 7
+ICM20608: acc mg -356 -40 925, gyro dps*10 13 -26 51, motion 0
+[73001 ms] tick 73, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 734 peak 1936 level -33.5 dBFS, overruns 103
+[74001 ms] tick 74, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 911 peak 2068 level -31.4 dBFS, overruns 103
+AHT10: 32.88 C, 81.99 %RH
+AP3216C: 10.08 lux, prox 31, ir 5
+ICM20608: acc mg -46 183 966, gyro dps*10 -67 -51 -36, motion 0
+POST failed (-3), ok 0 fail 9
+[75001 ms] tick 75, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 1003 peak 2147 level -30.3 dBFS, overruns 103
+BTN DOWN pressed
+ALERT acknowledged
+[76001 ms] tick 76, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 128 peak 430 level -48.1 dBFS, overruns 103
+AHT10: 32.90 C, 82.11 %RH
+AP3216C: 13.32 lux, prox 0, ir 7
+ICM20608: acc mg 4 319 929, gyro dps*10 -12 -34 -35, motion 0
+CRY: p 0.24 no votes 0/3 (354 ms) q -128 win peak 385
+[77001 ms] tick 77, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 109 peak 329 level -49.9 dBFS, overruns 106
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 333
+[78227 ms] tick 78, free heap 21840, log stack min 356 words
+AHT10: 32.89 C, 82.07 %RH
+AP3216C: 12.60 lux, prox 7, ir 3
+ICM20608: acc mg 17 248 945, gyro dps*10 -2 0 -7, motion 0
+[79001 ms] tick 79, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 145 peak 391 level -47.3 dBFS, overruns 108
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 443
+POST failed (-3), ok 0 fail 10
+[80001 ms] tick 80, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 148 peak 454 level -47.2 dBFS, overruns 110
+AHT10: 32.86 C, 82.04 %RH
+AP3216C: 13.68 lux, prox 0, ir 4
+ICM20608: acc mg 17 243 950, gyro dps*10 8 1 -3, motion 0
+CRY: p 0.24 no votes 0/3 (354 ms) q -128 win peak 427
+[81001 ms] tick 81, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 238 peak 586 level -42.9 dBFS, overruns 113
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 581
+[82291 ms] tick 82, free heap 21840, log stack min 356 words
+AHT10: 32.85 C, 82.09 %RH
+AP3216C: 13.32 lux, prox 0, ir 10
+ICM20608: acc mg 17 248 948, gyro dps*10 10 5 4, motion 0
+[83001 ms] tick 83, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 181 peak 693 level -45.6 dBFS, overruns 115
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 500
+[84001 ms] tick 84, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 154 peak 509 level -46.9 dBFS, overruns 117
+AHT10: 32.85 C, 82.17 %RH
+AP3216C: 12.24 lux, prox 8, ir 4
+ICM20608: acc mg 13 240 949, gyro dps*10 24 21 23, motion 0
+POST failed (-3), ok 0 fail 11
+CRY: p 0.24 no votes 0/3 (357 ms) q -128 win peak 371
+[85001 ms] tick 85, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 149 peak 467 level -47.1 dBFS, overruns 120
+[86001 ms] tick 86, free heap 21840, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 420
+AHT10: 32.84 C, 82.14 %RH
+AP3216C: 16.92 lux, prox 0, ir 14
+ICM20608: acc mg 5 250 946, gyro dps*10 0 1 -2, motion 0
+[87001 ms] tick 87, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 229 peak 634 level -43.4 dBFS, overruns 122
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 573
+[88001 ms] tick 88, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 189 peak 572 level -45.2 dBFS, overruns 124
+AHT10: 32.83 C, 82.10 %RH
+AP3216C: 16.20 lux, prox 0, ir 7
+ICM20608: acc mg 7 247 947, gyro dps*10 -1 -4 -1, motion 0
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 369
+[89044 ms] tick 89, free heap 21840, log stack min 356 words
+MIC: loudest 32 ms: rms 148 peak 369 level -47.2 dBFS, overruns 126
+POST failed (-3), ok 0 fail 12
+Wi-Fi: lost or server unreachable, rejoining
+RW007 init cmd rc 0
+RW007 station mode rc 0
+[90001 ms] tick 90, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (333 ms) q -128 win peak 345
+AHT10: 32.84 C, 82.07 %RH
+AP3216C: 16.56 lux, prox 0, ir 4
+ICM20608: acc mg 5 249 940, gyro dps*10 7 0 -4, motion 0
+MIC: loudest 32 ms: rms 171 peak 425 level -46.1 dBFS, overruns 128
+[91001 ms] tick 91, free heap 22104, log stack min 356 words
+RW007 event 10 len 0 result 0 data_len 12
+RW007 scan: 8 access points, "hatdog" found
+RW007 AP channel 1 rssi -18 security 0x400004
+CRY: p 0.24 no votes 0/3 (339 ms) q -128 win peak 425
+RW007 join attempt 1 cmd rc 0
+[92001 ms] tick 92, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 160 peak 475 level -46.6 dBFS, overruns 130
+AHT10: 32.83 C, 81.98 %RH
+AP3216C: 16.56 lux, prox 0, ir 4
+ICM20608: acc mg 12 249 947, gyro dps*10 0 6 -1, motion 0
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 448
+[93071 ms] tick 93, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 148 peak 386 level -47.2 dBFS, overruns 132
+[94001 ms] tick 94, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 380
+AHT10: 32.83 C, 81.86 %RH
+AP3216C: 17.28 lux, prox 1, ir 10
+ICM20608: acc mg 14 249 949, gyro dps*10 1 2 -3, motion 0
+MIC: loudest 32 ms: rms 129 peak 453 level -48.1 dBFS, overruns 134
+[95001 ms] tick 95, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (333 ms) q -128 win peak 466
+[96001 ms] tick 96, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 170 peak 488 level -46.1 dBFS, overruns 136
+AHT10: 32.83 C, 81.90 %RH
+AP3216C: 17.64 lux, prox 3, ir 5
+ICM20608: acc mg 13 247 948, gyro dps*10 6 0 1, motion 0
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 424
+[97102 ms] tick 97, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 132 peak 424 level -47.9 dBFS, overruns 138
+[98001 ms] tick 98, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 361
+AHT10: 32.80 C, 81.93 %RH
+AP3216C: 16.92 lux, prox 0, ir 5
+ICM20608: acc mg 17 249 951, gyro dps*10 -9 -2 0, motion 0
+MIC: loudest 32 ms: rms 134 peak 404 level -47.8 dBFS, overruns 140
+[99001 ms] tick 99, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 298
+[100001 ms] tick 100, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 150 peak 334 level -47.1 dBFS, overruns 142
+AHT10: 32.81 C, 81.99 %RH
+AP3216C: 46.80 lux, prox 0, ir 7
+ICM20608: acc mg 21 230 958, gyro dps*10 -12 -6 -23, motion 0
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 364
+[101134 ms] tick 101, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 128 peak 379 level -48.1 dBFS, overruns 144
+[102001 ms] tick 102, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 373
+AHT10: 32.82 C, 81.92 %RH
+AP3216C: 41.76 lux, prox 0, ir 5
+ICM20608: acc mg 36 216 949, gyro dps*10 2 -1 1, motion 0
+MIC: loudest 32 ms: rms 132 peak 356 level -47.9 dBFS, overruns 146
+[103001 ms] tick 103, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 363
+[104001 ms] tick 104, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 136 peak 388 level -47.7 dBFS, overruns 148
+AHT10: 32.82 C, 82.02 %RH
+AP3216C: 41.76 lux, prox 0, ir 3
+ICM20608: acc mg 31 205 954, gyro dps*10 8 1 -2, motion 0
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 337
+[105166 ms] tick 105, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 141 peak 361 level -47.5 dBFS, overruns 150
+[106001 ms] tick 106, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (334 ms) q -128 win peak 355
+AHT10: 32.81 C, 82.07 %RH
+AP3216C: 41.04 lux, prox 0, ir 4
+ICM20608: acc mg 32 214 950, gyro dps*10 1 3 -5, motion 0
+MIC: loudest 32 ms: rms 124 peak 352 level -48.5 dBFS, overruns 152
+[107001 ms] tick 107, free heap 22104, log stack min 356 words
+CRY: p 0.24 no votes 0/3 (333 ms) q -128 win peak 402
+MIC: loudest 32 ms: rms 193 peak 405 level -45.1 dBFS, overruns 154
+[108001 ms] tick 108, free heap 22104, log stack min 356 words
+AHT10: 32.83 C, 82.13 %RH
+AP3216C: 39.60 lux, prox 0, ir 10
+ICM20608: acc mg 29 204 954, gyro dps*10 4 -2 0, motion 0
+CRY: p 0.24 no votes 0/3 (333 ms) q -128 win peak 347
+[109197 ms] tick 109, free heap 22104, log stack min 356 words
+MIC: loudest 32 ms: rms 160 peak 354 level -46.6 dBFS, overruns 156
+[110001 ms] tick 110, free heap 22104, log stack min 356 words
