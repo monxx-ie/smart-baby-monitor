@@ -13,15 +13,16 @@ Status column: **tested** = verified on our board, **planned** = to do, **check*
 | 240x240 ST7789 LCD (FSMC) | Yes | Local status: readings, alert reason, last update, stale/error markers | tested |
 | User LEDs (PF11, PF12) | Yes | PF11 heartbeat, PF12 red alert LED | tested |
 | Buzzer (PB0) | Yes | Local alarm sound | tested |
-| Buttons (PC5, PC1, PC0, PC4) | Yes | UP = test alert, DOWN = acknowledge/mute, LEFT = watchdog test, RIGHT = record 2 s of audio for the ML team | tested (RIGHT: code written, recording test pending) |
+| Buttons (PC5, PC1, PC0, PC4) | Yes | UP = test alert, DOWN = acknowledge/mute, LEFT = watchdog test, RIGHT = record 2 s of audio for the ML team | tested (RIGHT records 2 s of audio) |
 | Wi-Fi module RW007 (SPI2) | Yes | Send readings to the backend over HTTPS (TLS 1.2, pinned certificate) | tested |
-| ES8388 audio codec (I2C 0x10, I2S3) with onboard microphone M1 | Yes | Audio capture for cry detection. The instructor confirmed that the onboard microphone is acceptable, so no external microphone is used | tested: microphone level measured (quiet about -75 dBFS, clap about -20 dBFS) |
-| RTC (32.768 kHz crystal X1 on the board) | Yes | Timestamps for readings and queued events | planned |
-| W25Q128 SPI flash (16 MB) | Maybe | Keep essential events during a network outage | planned |
-| TF (microSD) slot (SDIO) | Maybe | Alternative event storage | check |
-| Other onboard parts (RGB LED, IR, audio, camera/other connectors) | Not yet decided | Include only if they add a meaningful function | check against schematic |
+| ES8388 audio codec (I2C 0x10, I2S3) with onboard microphone M1 | Yes | Audio capture for the on-board cry detector. The instructor confirmed that the onboard microphone is acceptable, so no external microphone is used | tested: microphone level measured (quiet about -75 dBFS, clap about -20 dBFS) |
+| RTC (32.768 kHz crystal X1 on the board) | Yes | Not used: `ts` is seconds since boot and the backend stamps the arrival time; no offline queue yet | not used |
+| W25Q128 SPI flash (16 MB) | No | Not used: readings are skipped while the network is down (the LCD shows NO NETWORK) | not used |
+| TF (microSD) slot (SDIO) | No | Not used for the same reason | not used |
+| Large white light plate | No | Its driver pin was not identified, so it is not used | not used |
+| Other onboard parts (IR, camera and other connectors) | No | Not needed for a monitoring function | not used |
 
-Any resource marked "Maybe" or "not yet decided" will be either used or listed as excluded with a reason before submission.
+Resources marked "not used" are excluded for the reason given.
 
 ## 2. Pin table (confirmed on our board)
 
